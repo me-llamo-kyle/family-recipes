@@ -105,11 +105,14 @@
         </div>
 
         <label for="f-ingredients">Ingredients</label>
-        <textarea id="f-ingredients" rows="8" placeholder="One ingredient per line"></textarea>
+        <textarea id="f-ingredients" rows="8" placeholder="2 cups flour&#10;1 tsp salt&#10;…"></textarea>
+        <p id="steps-tip" class="quiet small">Put each ingredient on its own line; bullet points are added for you.<br>
+          A line ending in a colon, like “For the sauce:”, becomes a heading.</p>
 
         <label for="f-steps">Steps</label>
-        <textarea id="f-steps" rows="8" placeholder="One step per line"></textarea>
-        <p class="quiet small">Tip: a line ending in a colon, like “For the sauce:”, becomes a heading.</p>
+        <textarea id="f-steps" rows="8" aria-describedby="steps-tip" placeholder="Heat the oven to 350°F.&#10;Mix the flour, sugar and salt.&#10;…"></textarea>
+        <p id="steps-tip" class="quiet small">Put each step on its own line; step numbers are added for you.<br>
+          A line ending in a colon, like “For the sauce:”, becomes a heading.</p>
 
         <label for="f-description">About this recipe</label>
         <textarea id="f-description" rows="3" placeholder="Where it’s from, why we love it (optional)"></textarea>

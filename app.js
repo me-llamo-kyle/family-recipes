@@ -370,7 +370,7 @@ function renderRecipe(recipe) {
   const meta = [];
   if (hasText(recipe.servings)) {
     const servings = recipe.servings.trim();
-    meta.push(/^\d+$/.test(servings) ? `Serves ${escapeHtml(servings)}` : escapeHtml(servings));
+    meta.push(/^\d+(\s*(-|–|to)\s*\d+)?$/.test(servings) ? `Serves ${escapeHtml(servings)}` : escapeHtml(servings));
   }
   if (hasText(recipe.time)) meta.push(escapeHtml(recipe.time.trim()));
   if (isWebUrl(recipe.source_url)) {
