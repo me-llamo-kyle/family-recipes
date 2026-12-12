@@ -548,7 +548,31 @@ function fillForm(recipe) {
   Object.entries(el.fields).forEach(([name, input]) => {
     input.value = recipe[name] ?? "";
   });
+  setPreview("ingredients", false);
+  setPreview("steps", false);
 }
+
+// The Preview button next to Ingredients and Steps swaps the text box for the list as it will
+// appear on the recipe page (bullets or step numbers, headings), and back again.
+function setPreview(field, on) {
+  const input = el.fields[field];
+  const preview = document.getElementById(`${field}-preview`);
+  if (on) {
+    preview.innerHTML = renderLines(input.value, field === "steps") || `<p class="quiet">Nothing to preview yet.</p>`;
+  }
+  preview.classList.toggle("hidden", !on);
+  input.classList.toggle("hidden", on);
+  el.recipeForm.querySelector(`[data-preview-for="${field}"]`).textContent = on ? "Edit" : "Preview";
+}
+
+el.recipeForm.querySelectorAll(".preview-toggle").forEach((button) => {
+  button.addEventListener("click", () => {
+    const field = button.dataset.previewFor;
+    const turningOn = !el.fields[field].classList.contains("hidden");
+    setPreview(field, turningOn);
+    if (!turningOn) el.fields[field].focus();
+  });
+});
 
 function readForm() {
   return Object.fromEntries(Object.entries(el.fields).map(([name, input]) => [name, input.value.trim()]));

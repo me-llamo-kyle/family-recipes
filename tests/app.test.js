@@ -301,6 +301,87 @@ describe("adding a recipe", () => {
     assert.match(app.message(), /Recipe saved/);
   });
 
+  const toggle = (name) => app.$(`[data-preview-for="${name}"]`);
+  const previewing = (name) => !app.$(`#${name}-preview`).classList.contains("hidden");
+
+  test("typing doesn't show a preview by itself", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/new");
+    app.type(field("steps"), "Mix.\nBake.");
+    assert.ok(!previewing("steps"));
+    assert.ok(!previewing("ingredients"));
+  });
+
+  test("Preview swaps the steps box for numbered steps, and Edit swaps back", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/new");
+    app.type(field("steps"), "Mix.\n\n2. Bake.\nTo serve:\nSlice.");
+
+    toggle("steps").click();
+    assert.ok(previewing("steps"));
+    assert.ok(field("steps").classList.contains("hidden"));
+    assert.equal(toggle("steps").textContent, "Edit");
+    const preview = app.$("#steps-preview");
+    assert.deepEqual([...preview.querySelectorAll("li")].map((li) => li.textContent), ["Mix.", "Bake.", "Slice."]);
+    assert.equal(preview.querySelector("h3").textContent, "To serve");
+    assert.equal(preview.querySelectorAll("ol")[1].getAttribute("start"), "3");
+    assert.ok(!previewing("ingredients"), "each field has its own toggle");
+
+    toggle("steps").click();
+    assert.ok(!previewing("steps"));
+    assert.ok(!field("steps").classList.contains("hidden"));
+    assert.equal(toggle("steps").textContent, "Preview");
+    assert.equal(app.document.activeElement, field("steps"));
+  });
+
+  test("the ingredients preview shows bullets and headings, and the latest text", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/new");
+    app.type(field("ingredients"), "Dough:\n- 2 cups flour\n• 1 egg");
+    toggle("ingredients").click();
+    assert.equal(app.$("#ingredients-preview h3").textContent, "Dough");
+    assert.deepEqual(app.$$("#ingredients-preview ul li").map((li) => li.textContent), ["2 cups flour", "1 egg"]);
+
+    toggle("ingredients").click();
+    app.type(field("ingredients"), "salt");
+    toggle("ingredients").click();
+    assert.deepEqual(app.$$("#ingredients-preview li").map((li) => li.textContent), ["salt"]);
+  });
+
+  test("an empty preview says there's nothing yet", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/new");
+    toggle("ingredients").click();
+    assert.match(app.$("#ingredients-preview").textContent, /Nothing to preview yet/);
+  });
+
+  test("the form goes back to editing when opened again or filled by an import", async () => {
+    const url = "https://cook.example/soup";
+    app = await loadApp({ seed: seed(), imports: { [url]: { recipe: { title: "Soup", steps: "Boil." }, complete: true } } });
+    await app.go("#/edit/r1");
+    toggle("steps").click();
+    await app.go("#/new");
+    assert.ok(!previewing("steps"));
+    assert.equal(toggle("steps").textContent, "Preview");
+
+    toggle("ingredients").click();
+    app.$("#import-url").value = url;
+    app.submit(app.$("#import-form"));
+    await app.settle();
+    assert.ok(!previewing("ingredients"));
+  });
+
+  test("saving works while previewing", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/new");
+    field("title").value = "Toast";
+    app.type(field("steps"), "Toast the bread.");
+    toggle("steps").click();
+    app.submit(app.$("#recipe-form"));
+    await app.settle();
+    assert.equal(app.callsTo("addRecipe")[0].recipe.steps, "Toast the bread.");
+  });
+
   test("a title is required", async () => {
     app = await loadApp({ seed: seed() });
     await app.go("#/new");

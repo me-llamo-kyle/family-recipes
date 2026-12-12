@@ -14,7 +14,7 @@
 <body>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a href="#/" class="site-title"><img src="chef-bot.svg" alt="" class="site-logo" width="40" height="48" />Family Recipes</a>
+      <a href="#/" class="site-title"><img src="chef-bot.svg" alt="" class="site-logo site-logo-calm" width="40" height="48" /><img src="chef-bot-happy.svg" alt="" class="site-logo site-logo-happy" width="40" height="48" />Family Recipes</a>
       <span id="env-badge" class="env-badge hidden" title="Local preview: using the test copy of the backend">Test data</span>
       <span id="status-loading" class="loading hidden" aria-live="polite">Loading…</span>
       <nav id="top-nav" class="top-nav hidden">
@@ -104,13 +104,21 @@
           </div>
         </div>
 
-        <label for="f-ingredients">Ingredients</label>
-        <textarea id="f-ingredients" rows="8" placeholder="2 cups flour&#10;1 tsp salt&#10;…"></textarea>
-        <p id="steps-tip" class="quiet small">Put each ingredient on its own line; bullet points are added for you.<br>
+        <div class="field-header">
+          <label for="f-ingredients">Ingredients</label>
+          <button type="button" class="link-button preview-toggle" data-preview-for="ingredients" aria-controls="ingredients-preview">Preview</button>
+        </div>
+        <textarea id="f-ingredients" rows="8" aria-describedby="ingredients-tip" placeholder="2 cups flour&#10;1 tsp salt&#10;…"></textarea>
+        <div id="ingredients-preview" class="field-preview recipe-body hidden"></div>
+        <p id="ingredients-tip" class="quiet small">Put each ingredient on its own line; bullet points are added for you.<br>
           A line ending in a colon, like “For the sauce:”, becomes a heading.</p>
 
-        <label for="f-steps">Steps</label>
+        <div class="field-header">
+          <label for="f-steps">Steps</label>
+          <button type="button" class="link-button preview-toggle" data-preview-for="steps" aria-controls="steps-preview">Preview</button>
+        </div>
         <textarea id="f-steps" rows="8" aria-describedby="steps-tip" placeholder="Heat the oven to 350°F.&#10;Mix the flour, sugar and salt.&#10;…"></textarea>
+        <div id="steps-preview" class="field-preview recipe-body hidden"></div>
         <p id="steps-tip" class="quiet small">Put each step on its own line; step numbers are added for you.<br>
           A line ending in a colon, like “For the sauce:”, becomes a heading.</p>
 

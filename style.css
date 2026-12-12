@@ -154,6 +154,22 @@ a:hover {
   margin: -0.35rem 0 -0.5rem;
 }
 
+/* Hovering (or tabbing to) the title swaps in the waving, heart-eyed robot. Both images load
+   up front, so the swap doesn't flicker. */
+.site-logo-happy {
+  display: none;
+}
+
+.site-title:hover .site-logo-calm,
+.site-title:focus-visible .site-logo-calm {
+  display: none;
+}
+
+.site-title:hover .site-logo-happy,
+.site-title:focus-visible .site-logo-happy {
+  display: block;
+}
+
 .env-badge {
   padding: 0.05rem 0.45rem;
   border: 1px solid var(--accent);
@@ -315,6 +331,36 @@ textarea {
 
 .import-box .small {
   margin-top: 0.4rem;
+}
+
+/* A label with a button (e.g. Preview) on the right of the same line. */
+.field-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1rem 0 0.25rem;
+}
+
+.stacked-form .field-header label {
+  margin: 0;
+}
+
+.preview-toggle {
+  font-size: 0.85rem;
+}
+
+/* Takes the text box's place, at roughly its height, so the page doesn't jump. */
+.field-preview {
+  box-sizing: border-box;
+  min-height: 12rem;
+  padding: 0.5rem 1rem 0.1rem;
+  border: 1px dashed var(--field-border);
+  border-radius: 4px;
+}
+
+.field-preview h3:first-child {
+  margin-top: 0.2rem;
 }
 
 /* --- Messages --- */
