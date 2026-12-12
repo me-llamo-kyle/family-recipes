@@ -1,0 +1,332 @@
+const { test, describe } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { loadBackend } = require("./fake-google");
+
+const KEY = "family-pw";
+const RECIPE_HEADER = ["recipe_id", "title", "category", "servings", "time", "ingredients", "steps", "description", "source_url", "image_url", "added_by", "timestamp"];
+const NOTE_HEADER = ["note_id", "recipe_id", "timestamp", "author_name", "note_text"];
+
+// The second recipe row is short (no description/links), like a row typed in by hand.
+function sheets() {
+  return {
+    Recipes: [
+      RECIPE_HEADER,
+      ["r1", "Banana Bread", "Baking", "1 loaf", "1 hr", "3 bananas\n2 cups flour", "Mash.\nBake.", "Mom's", "https://example.com/bb", "", "Mom", "2026-11-01T00:00:00.000Z"],
+      ["r2", "Toast", "Breakfast", 2]
+    ],
+    Notes: [
+      NOTE_HEADER,
+      ["n1", "r1", "2026-11-02T00:00:00.000Z", "Alex", "Add walnuts"]
+    ]
+  };
+}
+
+const backend = (opts = {}) => loadBackend({ sheets: sheets(), properties: { ACCESS_KEY: KEY }, ...opts });
+
+describe("access key", () => {
+  test("rejects everything if the ACCESS_KEY script property is missing", () => {
+    const b = loadBackend({ sheets: sheets() });
+    const res = b.post({ action: "fetchData", key: "" });
+    assert.equal(res.ok, false);
+    assert.match(res.error, /ACCESS_KEY script property is not set/);
+    assert.equal(b.post({ action: "fetchData", key: null }).ok, false);
+  });
+
+  test("rejects a wrong key, including for imports", () => {
+    const b = backend();
+    assert.deepEqual(b.post({ action: "fetchData", key: "nope" }), { ok: false, error: "Invalid access key." });
+    assert.equal(b.post({ action: "importRecipe", key: "nope", url: "https://a.example/" }).ok, false);
+    assert.equal(b.fetched.length, 0);
+  });
+});
+
+describe("fetchData", () => {
+  test("returns recipes and notes as strings, with short rows padded", () => {
+    const res = backend().post({ action: "fetchData", key: KEY });
+    assert.equal(res.ok, true);
+    assert.equal(res.recipes.length, 2);
+    assert.equal(res.recipes[0].ingredients, "3 bananas\n2 cups flour");
+    assert.deepEqual(res.recipes[1], {
+      recipe_id: "r2", title: "Toast", category: "Breakfast", servings: "2", time: "", ingredients: "", steps: "",
+      description: "", source_url: "", image_url: "", added_by: "", timestamp: ""
+    });
+    assert.deepEqual(res.notes, [
+      { note_id: "n1", recipe_id: "r1", timestamp: "2026-11-02T00:00:00.000Z", author_name: "Alex", note_text: "Add walnuts" }
+    ]);
+  });
+
+  test("skips blank rows", () => {
+    const s = sheets();
+    s.Recipes.push(["", "", ""]);
+    const res = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } }).post({ action: "fetchData", key: KEY });
+    assert.equal(res.recipes.length, 2);
+  });
+});
+
+describe("addRecipe", () => {
+  test("saves a trimmed recipe as plain text and returns it", () => {
+    const b = backend();
+    const res = b.post({
+      action: "addRecipe",
+      key: KEY,
+      author_name: " Kyle ",
+      recipe: { title: "  Chili ", servings: "4/6", ingredients: "- 2 cans beans\r\n=1 onion", source_url: "https://chili.example/" }
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.recipe.title, "Chili");
+    assert.equal(res.recipe.added_by, "Kyle");
+    assert.equal(res.recipe.ingredients, "- 2 cans beans\n=1 onion");
+    assert.match(res.recipe.recipe_id, /^[0-9a-f]{8}$/);
+
+    const row = b.sheets.Recipes.rows.at(-1);
+    assert.equal(b.sheets.Recipes.rows.length, 4);
+    assert.deepEqual(row.slice(0, 4), [res.recipe.recipe_id, "Chili", "", "4/6"]);
+    assert.equal(row[8], "https://chili.example/");
+    assert.ok(b.sheets.Recipes.textRows.has(4), "new row should be formatted as plain text");
+  });
+
+  test("requires a title and a name", () => {
+    assert.match(backend().post({ action: "addRecipe", key: KEY, author_name: "Kyle", recipe: { title: " " } }).error, /title/);
+    assert.match(backend().post({ action: "addRecipe", key: KEY, recipe: { title: "X" } }).error, /name/);
+  });
+
+  test("drops links that aren't http(s)", () => {
+    const res = backend().post({
+      action: "addRecipe",
+      key: KEY,
+      author_name: "Kyle",
+      recipe: { title: "X", source_url: "javascript:alert(1)", image_url: "data:image/png;base64,AAA" }
+    });
+    assert.equal(res.recipe.source_url, "");
+    assert.equal(res.recipe.image_url, "");
+  });
+});
+
+describe("updateRecipe", () => {
+  test("overwrites the editable fields but keeps id, author and date", () => {
+    const b = backend();
+    const res = b.post({
+      action: "updateRecipe",
+      key: KEY,
+      recipe_id: "r1",
+      recipe: { title: "Best Banana Bread", ingredients: "4 bananas", recipe_id: "hacked", added_by: "Someone" }
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.recipe.title, "Best Banana Bread");
+    assert.equal(res.recipe.recipe_id, "r1");
+    assert.equal(res.recipe.added_by, "Mom");
+    assert.equal(res.recipe.timestamp, "2026-11-01T00:00:00.000Z");
+    assert.equal(res.recipe.category, "", "fields left blank in the form are cleared");
+
+    assert.equal(b.sheets.Recipes.rows.length, 3);
+    assert.deepEqual(b.sheets.Recipes.rows[1].slice(0, 2), ["r1", "Best Banana Bread"]);
+    assert.ok(b.sheets.Recipes.textRows.has(2));
+  });
+
+  test("fails for a missing recipe", () => {
+    const res = backend().post({ action: "updateRecipe", key: KEY, recipe_id: "nope", recipe: { title: "X" } });
+    assert.match(res.error, /not found/);
+  });
+});
+
+describe("notes", () => {
+  test("addNote saves a note for an existing recipe", () => {
+    const b = backend();
+    const res = b.post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: " Used less sugar\r\nStill great " });
+    assert.equal(res.ok, true);
+    assert.equal(res.note.note_text, "Used less sugar\nStill great");
+    assert.deepEqual(b.sheets.Notes.rows.at(-1).slice(1, 5), ["r1", res.note.timestamp, "Kyle", "Used less sugar\nStill great"]);
+  });
+
+  test("addNote rejects empty notes and unknown recipes", () => {
+    assert.equal(backend().post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "  " }).ok, false);
+    assert.match(backend().post({ action: "addNote", key: KEY, recipe_id: "zz", author_name: "Kyle", note_text: "hi" }).error, /not found/);
+  });
+
+  test("only the author (any capitalization) can edit a note", () => {
+    const b = backend();
+    assert.match(b.post({ action: "editNote", key: KEY, note_id: "n1", author_name: "Kyle", note_text: "mine now" }).error, /your own/);
+
+    const res = b.post({ action: "editNote", key: KEY, note_id: "n1", author_name: "alex ", note_text: "Add pecans" });
+    assert.equal(res.ok, true);
+    assert.equal(res.note.note_text, "Add pecans");
+    assert.equal(res.note.author_name, "Alex");
+    assert.equal(b.sheets.Notes.rows[1][4], "Add pecans");
+  });
+
+  test("editing to an empty note is refused", () => {
+    assert.equal(backend().post({ action: "editNote", key: KEY, note_id: "n1", author_name: "Alex", note_text: " " }).ok, false);
+  });
+
+  test("only the author can delete a note", () => {
+    const b = backend();
+    assert.equal(b.post({ action: "deleteNote", key: KEY, note_id: "n1", author_name: "Kyle" }).ok, false);
+    assert.equal(b.sheets.Notes.rows.length, 2);
+
+    assert.equal(b.post({ action: "deleteNote", key: KEY, note_id: "n1", author_name: "Alex" }).ok, true);
+    assert.equal(b.sheets.Notes.rows.length, 1);
+  });
+});
+
+describe("setupSheets", () => {
+  test("creates missing tabs with headers and leaves existing ones alone", () => {
+    const b = loadBackend({ sheets: { Recipes: [["custom"]] } });
+    b.fn.setupSheets();
+    assert.deepEqual(b.sheets.Recipes.rows, [["custom"]]);
+    assert.deepEqual(b.sheets.Notes.rows, [NOTE_HEADER]);
+    assert.equal(b.sheets.Notes.frozenRows, 1);
+  });
+
+  test("the header rows match the documented columns", () => {
+    const b = loadBackend({ sheets: {} });
+    b.fn.setupSheets();
+    assert.deepEqual(b.sheets.Recipes.rows, [RECIPE_HEADER]);
+  });
+});
+
+// --- Import ---
+
+const wrap = (jsonld, head = "") =>
+  `<html><head>${head}<script type="application/ld+json">${JSON.stringify(jsonld)}</script></head><body></body></html>`;
+
+describe("importRecipe", () => {
+  const URL = "https://food.example/lasagna/";
+  const fixture = fs.readFileSync(path.join(__dirname, "fixtures", "wordpress-recipe.html"), "utf8");
+
+  test("pulls a full recipe out of a WordPress-style @graph", () => {
+    const b = backend({ pages: { [URL]: { body: fixture } } });
+    const res = b.post({ action: "importRecipe", key: KEY, url: URL });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.complete, true);
+    assert.deepEqual(res.recipe, {
+      title: "Grandma's Lasagna",
+      category: "",
+      servings: "8 servings",
+      time: "Prep 30 min, Cook 1 hr 15 min, Total 1 hr 45 min",
+      ingredients: "1 lb ground beef\n2 cups ricotta & parmesan\n12 lasagna noodles",
+      steps: "For the sauce:\nBrown the beef.\nAdd tomatoes & simmer 20 minutes.\nTo assemble:\nLayer noodles, sauce and cheese.\nBake at 375°F for 45 minutes.",
+      description: "Layers of beef & ricotta. Feeds a crowd.",
+      source_url: URL,
+      image_url: "https://food.example/img/lasagna-1200.jpg"
+    });
+    assert.equal(b.fetched[0].options.muteHttpExceptions, true);
+  });
+
+  test("does not save anything", () => {
+    const b = backend({ pages: { [URL]: { body: fixture } } });
+    b.post({ action: "importRecipe", key: KEY, url: URL });
+    assert.equal(b.sheets.Recipes.rows.length, 3);
+  });
+
+  test("rejects things that aren't web links without fetching", () => {
+    const b = backend();
+    assert.match(b.post({ action: "importRecipe", key: KEY, url: "food.example/x" }).error, /web link/);
+    assert.match(b.post({ action: "importRecipe", key: KEY, url: "file:///etc/passwd" }).error, /web link/);
+    assert.equal(b.fetched.length, 0);
+  });
+
+  test("explains when the site refuses or can't be reached", () => {
+    const b = backend({ pages: { "https://blocked.example/": { code: 403, body: "Forbidden" } } });
+    assert.match(b.post({ action: "importRecipe", key: KEY, url: "https://blocked.example/" }).error, /wouldn't share.*403/);
+    assert.match(b.post({ action: "importRecipe", key: KEY, url: "https://nowhere.example/" }).error, /Couldn't reach/);
+  });
+
+  test("falls back to the page title and preview image when there's no recipe data", () => {
+    const html = `<html><head><title>Ignored</title>
+      <meta property="og:title" content="Aunt Jo&#39;s Pie" />
+      <meta content="/pie.jpg" property="og:image">
+      <meta name="description" content="Flaky." /></head></html>`;
+    const b = backend({ pages: { "https://blog.example/pie": { body: html } } });
+    const res = b.post({ action: "importRecipe", key: KEY, url: "https://blog.example/pie" });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.complete, false);
+    assert.equal(res.recipe.title, "Aunt Jo's Pie");
+    assert.equal(res.recipe.image_url, "https://blog.example/pie.jpg");
+    assert.equal(res.recipe.description, "Flaky.");
+    assert.equal(res.recipe.ingredients, "");
+  });
+
+  test("gives up on a page with nothing usable", () => {
+    const b = backend({ pages: { "https://x.example/": { body: "<html><body>hi</body></html>" } } });
+    assert.match(b.post({ action: "importRecipe", key: KEY, url: "https://x.example/" }).error, /Couldn't find a recipe/);
+  });
+
+  test("doesn't mistake a bot-check page for a recipe", () => {
+    const html = "<html><head><title>Just a moment...</title></head></html>";
+    const b = backend({ pages: { "https://cf.example/": { body: html } } });
+    assert.match(b.post({ action: "importRecipe", key: KEY, url: "https://cf.example/" }).error, /Couldn't find a recipe/);
+  });
+});
+
+describe("recipe parsing variants", () => {
+  const parse = (html, url = "https://site.example/r") => backend().fn.parseRecipePage(html, url);
+
+  test("a top-level array, a string @type list, and instructions as one string", () => {
+    const html = wrap([
+      { "@type": "Organization", name: "Site" },
+      {
+        "@type": ["Recipe", "NewsArticle"],
+        name: "Pancakes",
+        recipeIngredient: "2 eggs",
+        recipeInstructions: "1. Whisk everything.\n2) Fry in butter.<br>Step 3: Serve.",
+        recipeYield: 4,
+        image: "//cdn.site.example/p.jpg"
+      }
+    ]);
+    const { recipe, complete } = parse(html);
+    assert.equal(complete, true);
+    assert.equal(recipe.title, "Pancakes");
+    assert.equal(recipe.ingredients, "2 eggs");
+    assert.equal(recipe.steps, "Whisk everything.\nFry in butter.\nServe.");
+    assert.equal(recipe.servings, "4");
+    assert.equal(recipe.image_url, "https://cdn.site.example/p.jpg");
+  });
+
+  test("a recipe under mainEntity, with an ItemList of plain-string steps", () => {
+    const html = wrap({
+      "@type": "WebPage",
+      mainEntity: {
+        "@type": "Recipe",
+        name: "Soup",
+        recipeIngredient: ["water"],
+        recipeInstructions: { "@type": "ItemList", itemListElement: ["Boil.", "Season."] },
+        image: { "@type": "ImageObject", contentUrl: "https://site.example/soup.jpg" }
+      }
+    });
+    const { recipe } = parse(html);
+    assert.equal(recipe.steps, "Boil.\nSeason.");
+    assert.equal(recipe.image_url, "https://site.example/soup.jpg");
+  });
+
+  test("a recipe without steps is marked incomplete", () => {
+    const { complete } = parse(wrap({ "@type": "Recipe", name: "Mystery", recipeIngredient: ["?"] }));
+    assert.equal(complete, false);
+  });
+
+  test("JSON-LD wrapped in CDATA or an HTML comment still parses", () => {
+    const cdata = `<script type="application/ld+json">//<![CDATA[
+      {"@type":"Recipe","name":"Old School"}
+    //]]></script>`;
+    assert.equal(parse(cdata).recipe.title, "Old School");
+    const comment = `<script type="application/ld+json"><!-- {"@type":"Recipe","name":"Older"} --></script>`;
+    assert.equal(parse(comment).recipe.title, "Older");
+  });
+
+  test("durations", () => {
+    const d = backend().fn.durationText;
+    assert.equal(d("PT20M"), "20 min");
+    assert.equal(d("PT90M"), "1 hr 30 min");
+    assert.equal(d("PT2H"), "2 hr");
+    assert.equal(d("P0DT0H45M"), "45 min");
+    assert.equal(d("P1D"), "24 hr");
+    assert.equal(d("PT0S"), "");
+    assert.equal(d("about 20 minutes"), "about 20 minutes");
+    assert.equal(d(undefined), "");
+  });
+});

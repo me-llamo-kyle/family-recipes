@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- Modeled on a WordPress recipe-plugin page: the recipe sits inside a Yoast "@graph" next to
+     other nodes, with sections, HowToStep objects, ImageObjects, ISO durations and encoded text. -->
+<html>
+<head>
+  <title>Grandma&#039;s Lasagna | Some Food Blog</title>
+  <meta property="og:title" content="Grandma's Lasagna" />
+  <script type="application/ld+json">{ this is not valid json }</script>
+  <script type="application/ld+json" class="yoast-schema-graph">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Organization", "@id": "https://food.example/#org", "name": "Some Food Blog" },
+      { "@type": "WebPage", "@id": "https://food.example/lasagna/", "name": "Grandma's Lasagna" },
+      {
+        "@type": ["Recipe"],
+        "name": "Grandma&#39;s Lasagna",
+        "description": "Layers of <b>beef</b> &amp; ricotta. Feeds a crowd.",
+        "image": [
+          { "@type": "ImageObject", "url": "https://food.example/img/lasagna-1200.jpg" },
+          { "@type": "ImageObject", "url": "https://food.example/img/lasagna-600.jpg" }
+        ],
+        "recipeYield": ["8", "8 servings"],
+        "prepTime": "PT30M",
+        "cookTime": "PT1H15M",
+        "totalTime": "PT105M",
+        "recipeCategory": ["Dinner", "Main Course"],
+        "recipeIngredient": [
+          "1 lb ground beef",
+          "2 cups ricotta &amp; parmesan",
+          "  12 lasagna noodles ",
+          ""
+        ],
+        "recipeInstructions": [
+          {
+            "@type": "HowToSection",
+            "name": "For the sauce",
+            "itemListElement": [
+              { "@type": "HowToStep", "text": "Brown the beef.", "name": "Brown the beef." },
+              { "@type": "HowToStep", "text": "Add tomatoes &amp; simmer 20&nbsp;minutes." }
+            ]
+          },
+          {
+            "@type": "HowToSection",
+            "name": "To assemble:",
+            "itemListElement": [
+              { "@type": "HowToStep", "text": "<p>Layer noodles, sauce and cheese.</p>" },
+              { "@type": "HowToStep", "text": "Bake at 375&deg;F for 45 minutes." }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body><h1>Grandma's Lasagna</h1><p>A long story about lasagna...</p></body>
+</html>

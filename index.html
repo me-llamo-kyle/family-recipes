@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Family Recipes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="#/" class="site-title">Family Recipes</a>
+      <span id="env-badge" class="env-badge hidden" title="Local preview: using the test copy of the backend">Test data</span>
+      <span id="status-loading" class="loading hidden" aria-live="polite">Loading…</span>
+      <nav id="top-nav" class="top-nav hidden">
+        <a href="#/new" class="button">Add a recipe</a>
+        <span class="signed-in">Signed in as <span id="nav-user"></span></span>
+        <button type="button" id="btn-logout" class="link-button">Sign out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Global Status / Error Banner -->
+    <div id="global-msg" class="message hidden" role="status"></div>
+
+    <!-- VIEW 1: LOGIN -->
+    <section id="login-view" class="hidden">
+      <h1>Family Recipes</h1>
+      <p>Enter your name and the family password. You’ll only need to do this once on each device.</p>
+      <form id="login-form" class="stacked-form narrow">
+        <label for="login-name">Your name</label>
+        <input type="text" id="login-name" placeholder="e.g. Mom, Alex" required autocomplete="name" />
+        <label for="login-key">Family password</label>
+        <input type="password" id="login-key" required autocomplete="current-password" />
+        <div class="form-actions">
+          <button type="submit" class="button primary">Sign in</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- VIEW 2: RECIPE LIST -->
+    <section id="list-view" class="hidden">
+      <div class="list-toolbar">
+        <label for="search" class="visually-hidden">Search recipes</label>
+        <input type="search" id="search" placeholder="Search recipes or ingredients" autocomplete="off" />
+        <button type="button" id="btn-refresh" class="link-button">Refresh</button>
+      </div>
+      <p id="list-summary" class="quiet"></p>
+      <div id="recipe-list"></div>
+    </section>
+
+    <!-- VIEW 3: ONE RECIPE -->
+    <section id="recipe-view" class="hidden">
+      <article id="recipe-article"></article>
+
+      <section class="notes">
+        <h2>Notes</h2>
+        <ul id="notes-list" class="notes-list"></ul>
+        <form id="note-form" class="stacked-form">
+          <label for="note-text">Add a note</label>
+          <textarea id="note-text" rows="3" required placeholder="How did it go? Any changes you’d make next time?"></textarea>
+          <div class="form-actions">
+            <button type="submit" class="button primary">Add note</button>
+          </div>
+        </form>
+      </section>
+    </section>
+
+    <!-- VIEW 4: ADD / EDIT RECIPE -->
+    <section id="form-view" class="hidden">
+      <h1 id="form-heading">Add a recipe</h1>
+
+      <form id="import-form" class="import-box">
+        <label for="import-url">Paste a link to a recipe</label>
+        <div class="inline-field">
+          <input type="url" id="import-url" placeholder="https://…" required />
+          <button type="submit" id="btn-import" class="button">Get recipe</button>
+        </div>
+        <p class="quiet small">Works with most recipe websites. Or type the recipe in below.</p>
+      </form>
+
+      <form id="recipe-form" class="stacked-form">
+        <label for="f-title">Title</label>
+        <input type="text" id="f-title" required />
+
+        <label for="f-category">Category</label>
+        <input type="text" id="f-category" list="category-options" placeholder="e.g. Dinner, Dessert, Breakfast" />
+        <datalist id="category-options"></datalist>
+
+        <div class="field-pair">
+          <div>
+            <label for="f-servings">Servings</label>
+            <input type="text" id="f-servings" placeholder="e.g. 4" />
+          </div>
+          <div>
+            <label for="f-time">Time</label>
+            <input type="text" id="f-time" placeholder="e.g. 1 hr" />
+          </div>
+        </div>
+
+        <label for="f-ingredients">Ingredients</label>
+        <textarea id="f-ingredients" rows="8" placeholder="One ingredient per line"></textarea>
+
+        <label for="f-steps">Steps</label>
+        <textarea id="f-steps" rows="8" placeholder="One step per line"></textarea>
+        <p class="quiet small">Tip: a line ending in a colon, like “For the sauce:”, becomes a heading.</p>
+
+        <label for="f-description">About this recipe</label>
+        <textarea id="f-description" rows="3" placeholder="Where it’s from, why we love it (optional)"></textarea>
+
+        <label for="f-source">Original recipe link</label>
+        <input type="url" id="f-source" placeholder="https://… (optional)" />
+
+        <label for="f-image">Photo link</label>
+        <input type="url" id="f-image" placeholder="https://… (optional)" />
+
+        <div class="form-actions">
+          <button type="submit" id="btn-save-recipe" class="button primary">Save recipe</button>
+          <a id="form-cancel" href="#/" class="button">Cancel</a>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

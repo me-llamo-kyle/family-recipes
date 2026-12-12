@@ -1,0 +1,176 @@
+// Test harness: loads index.html + app.js into jsdom with an in-memory fake of the
+// Apps Script backend, so tests can drive the real UI without touching Google Sheets.
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+const HTML = fs
+  .readFileSync(path.join(ROOT, "index.html"), "utf8")
+  .replace(/<script src="app.js"><\/script>/, "");
+// `state` is a top-level const, which isn't reachable from outside the page, so expose it.
+const RAW_APP_JS = fs.readFileSync(path.join(ROOT, "app.js"), "utf8") + "\nwindow.__state = state;";
+// Until the real web app URLs are pasted into app.js, stand in fake ones so the app runs.
+const APP_JS = RAW_APP_JS
+  .replace("PASTE_YOUR_PROD_WEB_APP_URL_HERE", "https://script.google.com/macros/s/FAKE_PROD/exec")
+  .replace("PASTE_YOUR_TEST_WEB_APP_URL_HERE", "https://script.google.com/macros/s/FAKE_TEST/exec");
+
+const ACCESS_KEY = "test-key";
+
+function sameName(a, b) {
+  return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+}
+
+// Minimal stand-in for the Apps Script API. Mirrors the request/response shapes app.js expects.
+// `imports` maps a URL to what importRecipe returns ({ recipe, complete } or { error }).
+function createFakeBackend(seed = {}, imports = {}) {
+  const db = { recipes: [], notes: [], ...structuredClone(seed) };
+  let nextId = 1;
+  const id = (prefix) => `${prefix}-new${nextId++}`;
+
+  const handlers = {
+    fetchData: () => structuredClone(db),
+
+    addRecipe: (b) => {
+      const recipe = { ...b.recipe, recipe_id: id("r"), added_by: b.author_name, timestamp: new Date().toISOString() };
+      db.recipes.push(recipe);
+      return { recipe: structuredClone(recipe) };
+    },
+
+    updateRecipe: (b) => {
+      const existing = db.recipes.find((r) => r.recipe_id === b.recipe_id);
+      Object.assign(existing, b.recipe);
+      return { recipe: structuredClone(existing) };
+    },
+
+    importRecipe: (b) => {
+      const result = imports[b.url];
+      if (!result) return { ok: false, error: "Couldn't reach that website." };
+      return structuredClone(result);
+    },
+
+    addNote: (b) => {
+      const note = { note_id: id("n"), recipe_id: b.recipe_id, author_name: b.author_name, note_text: b.note_text, timestamp: new Date().toISOString() };
+      db.notes.push(note);
+      return { note: structuredClone(note) };
+    },
+
+    editNote: (b) => {
+      const note = db.notes.find((n) => n.note_id === b.note_id);
+      if (!sameName(note.author_name, b.author_name)) return { ok: false, error: "You can only change your own notes." };
+      note.note_text = b.note_text;
+      return { note: structuredClone(note) };
+    },
+
+    deleteNote: (b) => {
+      db.notes = db.notes.filter((n) => n.note_id !== b.note_id);
+      return {};
+    }
+  };
+
+  return { db, handlers };
+}
+
+/**
+ * Boots the app in jsdom.
+ * @param {object} opts
+ * @param {object} [opts.seed] initial backend data ({ recipes, notes })
+ * @param {object} [opts.imports] canned importRecipe results by URL
+ * @param {boolean} [opts.loggedIn=true] pre-store a user name + access key so the app skips the login screen
+ * @param {string} [opts.userName="Kyle"]
+ * @param {number} [opts.latency=5] fake network delay in ms (needed for double-click tests)
+ * @param {string} [opts.url] page address; defaults to a non-local host so the app uses PROD_API_URL
+ * @param {boolean} [opts.rawConfig=false] run app.js exactly as written, without stand-in API URLs
+ */
+async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", latency = 5, url = "https://recipes.test/", rawConfig = false } = {}) {
+  const backend = createFakeBackend(seed, imports);
+  const calls = [];
+  let pending = 0;
+
+  const dom = new JSDOM(HTML, { runScripts: "outside-only", url });
+  const window = dom.window;
+  window.scrollTo = () => {};
+
+  window.fetch = (apiUrl, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push({ ...body, apiUrl });
+    pending++;
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        pending--;
+        let result;
+        if (body.key !== ACCESS_KEY) {
+          result = { ok: false, error: "Invalid access key." };
+        } else if (!backend.handlers[body.action]) {
+          result = { ok: false, error: `Unknown action: ${body.action}` };
+        } else {
+          result = { ok: true, ...backend.handlers[body.action](body) };
+        }
+        resolve({ json: async () => result });
+      }, latency);
+    });
+  };
+
+  if (loggedIn) {
+    window.localStorage.setItem("rb_access_key", ACCESS_KEY);
+    window.localStorage.setItem("rb_user_name", userName);
+  }
+
+  window.eval(rawConfig ? RAW_APP_JS : APP_JS);
+
+  const app = {
+    window,
+    document: window.document,
+    state: window.__state,
+    backend,
+    calls,
+    callsTo: (action) => calls.filter((c) => c.action === action),
+
+    // Waits until every in-flight request has finished and hash navigation has been handled.
+    async settle() {
+      for (let i = 0; i < 2000; i++) {
+        await new Promise((r) => setTimeout(r, 1));
+        if (pending === 0) {
+          await new Promise((r) => setTimeout(r, 5));
+          if (pending === 0) return;
+        }
+      }
+      throw new Error("Requests never settled");
+    },
+
+    $: (sel) => window.document.querySelector(sel),
+    $$: (sel) => [...window.document.querySelectorAll(sel)],
+
+    submit(formEl) {
+      formEl.dispatchEvent(new window.Event("submit", { cancelable: true, bubbles: true }));
+    },
+
+    type(inputEl, value) {
+      inputEl.value = value;
+      inputEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+    },
+
+    // Navigates like following a link, then waits for the page to update.
+    async go(hash) {
+      window.location.hash = hash;
+      await app.settle();
+    },
+
+    visibleView() {
+      return ["login-view", "list-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
+    },
+
+    message: () => (app.$("#global-msg").classList.contains("hidden") ? "" : app.$("#global-msg").textContent),
+
+    note(text) {
+      return app.$$("#notes-list .note").find((n) => n.querySelector(".note-text")?.textContent.includes(text));
+    },
+
+    close: () => window.close()
+  };
+
+  await app.settle();
+  return app;
+}
+
+module.exports = { loadApp, ACCESS_KEY, RAW_APP_JS };
