@@ -49,7 +49,7 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000. A local preview always uses the **test backend** (`TEST_API_URL` in
-`app.js`), never the real sheet, and shows a "Test data" label in the header. The hosted site uses
+`app.js`), never the real sheet, and shows a "Test data" strip above the header. The hosted site uses
 `PROD_API_URL`.
 
 ## Backend

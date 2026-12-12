@@ -79,6 +79,7 @@ let loadingCount = 0;
 function setLoading(isLoading) {
   loadingCount = Math.max(0, loadingCount + (isLoading ? 1 : -1));
   el.loading.classList.toggle("hidden", loadingCount === 0);
+  document.body.classList.toggle("is-loading", loadingCount > 0);
 }
 
 // `link` is optional: { href, label } appended after the text.

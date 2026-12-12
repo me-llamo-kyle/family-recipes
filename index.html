@@ -12,10 +12,11 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Above the header, not in it, so the test site's header lays out exactly like the real one. -->
+  <div id="env-badge" class="env-banner hidden">Test data · local preview</div>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a href="#/" class="site-title"><img src="chef-bot.svg" alt="" class="site-logo site-logo-calm" width="40" height="48" /><img src="chef-bot-happy.svg" alt="" class="site-logo site-logo-happy" width="40" height="48" />Family Recipes</a>
-      <span id="env-badge" class="env-badge hidden" title="Local preview: using the test copy of the backend">Test data</span>
+      <a href="#/" class="site-title"><img src="chef-bot.svg" alt="" class="site-logo site-logo-calm" width="40" height="48" /><img src="chef-bot-happy.svg" alt="" class="site-logo site-logo-happy" width="40" height="48" /><img src="chef-bot-thinking.svg" alt="" class="site-logo site-logo-thinking" width="40" height="48" />Family Recipes</a>
       <span id="status-loading" class="loading hidden" aria-live="polite">Loading…</span>
       <nav id="top-nav" class="top-nav hidden">
         <a href="#/new" class="button">Add a recipe</a>

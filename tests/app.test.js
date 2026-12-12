@@ -79,6 +79,33 @@ describe("login", () => {
   });
 });
 
+describe("loading", () => {
+  test("while a request is in flight, the Loading message and thinking robot show", async () => {
+    app = await loadApp({ seed: seed(), latency: 20 });
+    const loading = () => app.document.body.classList.contains("is-loading");
+    assert.ok(!loading());
+    assert.ok(app.$("#status-loading").classList.contains("hidden"));
+    assert.ok(app.$(".site-logo-thinking"), "the thinking robot is in the header, ready to show");
+
+    app.$("#btn-refresh").click();
+    assert.ok(loading());
+    assert.ok(!app.$("#status-loading").classList.contains("hidden"));
+
+    await app.settle();
+    assert.ok(!loading());
+    assert.ok(app.$("#status-loading").classList.contains("hidden"));
+  });
+
+  test("a failed request still stops the loading state", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/new");
+    app.$("#import-url").value = "https://down.example/";
+    app.submit(app.$("#import-form"));
+    await app.settle();
+    assert.ok(!app.document.body.classList.contains("is-loading"));
+  });
+});
+
 describe("recipe list", () => {
   const headings = () => app.$$(".category-heading").map((h) => h.textContent);
   const titles = () => app.$$(".recipe-list a").map((a) => a.textContent);

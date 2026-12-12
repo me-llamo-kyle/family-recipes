@@ -170,12 +170,24 @@ a:hover {
   display: block;
 }
 
-.env-badge {
-  padding: 0.05rem 0.45rem;
-  border: 1px solid var(--accent);
-  border-radius: 3px;
-  color: var(--accent);
+/* While data loads, the thinking robot (loading wheel on his display) shows instead,
+   even when the title is hovered. */
+.site-logo-thinking,
+body.is-loading .site-title .site-logo-calm,
+body.is-loading .site-title .site-logo-happy {
+  display: none;
+}
+
+body.is-loading .site-title .site-logo-thinking {
+  display: block;
+}
+
+.env-banner {
+  padding: 0.15rem 1.1rem;
+  background: var(--accent);
+  color: var(--paper);
   font-size: 0.75rem;
+  text-align: center;
 }
 
 .loading {

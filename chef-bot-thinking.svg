@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 66 80" role="img" aria-label="A little chef robot, thinking">
+  <!-- Hand-drawn look: a slight noise displacement makes the lines wobble like ink. -->
+  <defs>
+    <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="7" />
+      <feDisplacementMap in="SourceGraphic" scale="1.4" />
+    </filter>
+  </defs>
+  <style>
+    /* The spinner ticks round one spoke at a time, like a phone's loading wheel. */
+    .spinner { transform-origin: 32px 40px; animation: spin 1s steps(12) infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  </style>
+  <g filter="url(#wobble)" stroke="#1c1a17" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- body and apron (cut off at the bottom, like a portrait) -->
+    <path d="M14 79 Q14 62 24 60.5 Q32 59.5 40 60.5 Q50 62 50 79" fill="#d6d0c4" />
+    <path d="M23 62 Q32 61 41 62 L42.5 79 L21.5 79 Z" fill="#fffdf8" />
+    <path d="M32 71 C29 68.5 29.5 65.6 31.2 66.3 Q32 66.7 32 67.6 Q32 66.7 32.8 66.3 C34.5 65.6 35 68.5 32 71 Z" fill="#a8492a" stroke-width="1.2" />
+
+
+    <!-- whisk hand on his hip, whisk pointing out sideways -->
+    <path d="M48 64.5 Q55.5 64.5 57 68.5 Q56.5 72 51.5 74.8" fill="none" stroke-width="6" />
+    <path d="M48 64.5 Q55.5 64.5 57 68.5 Q56.5 72 51.5 74.8" fill="none" stroke="#d6d0c4" stroke-width="2.6" />
+    <path d="M51 75.5 L56.5 76" fill="none" stroke-width="2.4" />
+    <path d="M56.5 76 C60 72.6 64.2 73.2 64.8 76 C64.2 78.8 60 79.4 56.5 76 Z" fill="#fffdf8" stroke-width="1.6" />
+    <path d="M56.5 76 C59.5 74.6 62.5 74.6 64.8 76 M56.5 76 C59.5 77.4 62.5 77.4 64.8 76" fill="none" stroke-width="1.1" />
+    <circle cx="50.8" cy="75.2" r="2.5" fill="#d6d0c4" />
+
+    <!-- neck -->
+    <path d="M27.5 56 L28 61 L36 61 L36.5 56" fill="#2b2723" stroke-width="1.6" />
+
+    <!-- head -->
+    <path d="M17 31 Q32 29.5 47 31 Q50.5 31.5 50.5 35 L50 52 Q50 56 46 56.5 Q32 57.5 18 56.5 Q14 56 14 52 L13.5 35 Q14 31.5 17 31 Z" fill="#e4dfd4" />
+    <path d="M13.8 40 L11 40.6 L11 46 L13.9 46.6 M50.2 40 L53 40.6 L53 46 L50.1 46.6" fill="#d6d0c4" stroke-width="1.6" />
+    <circle cx="17.6" cy="53.2" r="0.8" fill="#1c1a17" stroke="none" />
+    <circle cx="46.6" cy="53.2" r="0.8" fill="#1c1a17" stroke="none" />
+
+    <!-- visor (the loading wheel is drawn on it below, outside the hand-drawn wobble) -->
+    <path d="M18 36 Q32 34.5 46 36 L45.6 44 Q32 45.6 18.4 44 Z" fill="#2b2723" />
+
+    <!-- curly mustache -->
+    <path d="M32 48.6 C29.5 46.4 25 46.8 23.8 49.2 C23 51 25 52.4 26.3 50.7 M32 48.6 C34.5 46.4 39 46.8 40.2 49.2 C41 51 39 52.4 37.7 50.7" fill="none" stroke-width="2.2" />
+
+    <!-- other hand on his chin, pondering -->
+    <path d="M16 65 Q9.5 70 13.5 73.5 Q18.5 67 22 59.8" fill="none" stroke-width="6" />
+    <path d="M16 65 Q9.5 70 13.5 73.5 Q18.5 67 22 59.8" fill="none" stroke="#d6d0c4" stroke-width="2.6" />
+    <circle cx="22.6" cy="58.6" r="2.7" fill="#d6d0c4" />
+
+    <!-- chef's hat -->
+    <path d="M18.5 24 C12 22.5 10 14.5 15.2 10.6 C16.2 4.2 24 2.2 27.2 6.2 C29.4 0.8 37.4 0.8 39.4 6.2 C43.4 2.2 51.4 5 50.4 11.2 C55.4 14.4 52.4 22.6 45.8 24" fill="#fffdf8" />
+    <path d="M24.5 12.5 Q25.5 17.5 24.5 22 M32.2 9.5 Q33.2 15.5 32.2 22 M40 12.5 Q39.8 17.5 40.8 22" fill="none" stroke-width="1.1" />
+    <path d="M18.5 23.5 Q32 22.4 45.8 23.5 L46.2 30.6 Q32 31.8 18 30.6 Z" fill="#fffdf8" />
+  </g>
+
+  <!-- loading wheel on the display -->
+  <g class="spinner" stroke-width="0.8" stroke-linecap="round">
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#bdf0ff" transform="rotate(0 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#8fe0ff" transform="rotate(-30 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#6cc8ff" transform="rotate(-60 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#4fb0ff" transform="rotate(-90 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#3d96ff" transform="rotate(-120 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#337cf5" transform="rotate(-150 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#2d64e6" transform="rotate(-180 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#284fd4" transform="rotate(-210 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#233dbd" transform="rotate(-240 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#1f2fa3" transform="rotate(-270 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#1c2588" transform="rotate(-300 32 40)" />
+    <line x1="32" y1="36.1" x2="32" y2="37.9" stroke="#1a1f70" transform="rotate(-330 32 40)" />
+  </g>
+</svg>
