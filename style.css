@@ -9,6 +9,7 @@
   --field: #ffffff;
   --field-border: #cbc1af;
   --accent: #a8492a;
+  --accent-dark: #7a3119;
   --error: #9f2a1c;
   --error-bg: #f8e8e4;
   --note-bg: #f4eee2;
@@ -132,9 +133,25 @@ a:hover {
 }
 
 .site-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--accent);
   font-size: 1.2rem;
   font-weight: 700;
   text-decoration: none;
+}
+
+.site-title:hover {
+  color: var(--accent-dark);
+}
+
+/* Drawn on a 66x80 grid; see chef-bot.svg. */
+.site-logo {
+  display: block;
+  width: 2.4rem;
+  height: auto;
+  margin: -0.35rem 0 -0.5rem;
 }
 
 .env-badge {
@@ -167,6 +184,10 @@ a:hover {
 @media (max-width: 40em) {
   .top-nav {
     margin-left: 0;
+  }
+
+  .site-logo {
+    margin-bottom: 0;
   }
 }
 
