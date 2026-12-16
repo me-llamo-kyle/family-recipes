@@ -23,6 +23,8 @@ const state = {
   search: "",
   editingNoteId: null,
   confirmDeleteNoteId: null,
+  // The ingredient or step whose notes are showing: { section, index }, or null.
+  openLine: null,
   // A message to show after the next navigation: { text, isError }.
   flash: null
 };
@@ -167,8 +169,9 @@ async function runOnce(actionKey, button, fn) {
 }
 
 // Ingredients and steps are stored one per line. A line ending in ":" starts a new section
-// ("For the sauce:"); see docs/decisions/0004.
-function lineGroups(text) {
+// ("For the sauce:"); see docs/decisions/0004. Leading bullets ("- ") and step numbers ("1. ")
+// are dropped, since the page adds its own.
+function lineGroups(text, ordered) {
   const groups = [{ heading: "", items: [] }];
   String(text ?? "")
     .split(/\r?\n/)
@@ -178,24 +181,33 @@ function lineGroups(text) {
       if (line.endsWith(":") && line.length <= 80) {
         groups.push({ heading: line.slice(0, -1).trim(), items: [] });
       } else {
-        groups[groups.length - 1].items.push(line);
+        groups[groups.length - 1].items.push(
+          ordered ? line.replace(/^(step\s*)?\d+\s*[.):]\s+/i, "") : line.replace(/^[-*•]\s+/, "")
+        );
       }
     });
   return groups.filter((g) => g.heading || g.items.length > 0);
 }
 
-function renderLines(text, ordered) {
+// All the lines of a list in order, without headings. Line notes point into this list.
+function lineItems(text, ordered) {
+  return lineGroups(text, ordered).flatMap((g) => g.items);
+}
+
+// `renderItem(index, text)` returns { attrs, html } for each <li>; by default just the text.
+function renderLines(text, ordered, renderItem = (index, line) => ({ attrs: "", html: escapeHtml(line) })) {
   const tag = ordered ? "ol" : "ul";
   let count = 0;
-  return lineGroups(text)
+  return lineGroups(text, ordered)
     .map((group) => {
-      const items = group.items.map((line) =>
-        ordered ? line.replace(/^(step\s*)?\d+\s*[.):]\s+/i, "") : line.replace(/^[-*•]\s+/, "")
-      );
       const start = ordered && count > 0 ? ` start="${count + 1}"` : "";
+      const items = group.items.map((line, i) => {
+        const { attrs, html } = renderItem(count + i, line);
+        return `<li${attrs}>${html}</li>`;
+      });
       count += items.length;
       const heading = group.heading ? `<h3>${escapeHtml(group.heading)}</h3>` : "";
-      const list = items.length ? `<${tag}${start}>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</${tag}>` : "";
+      const list = items.length ? `<${tag}${start}>${items.join("")}</${tag}>` : "";
       return heading + list;
     })
     .join("");
@@ -270,6 +282,7 @@ function enterRoute() {
   const route = currentRoute();
   state.editingNoteId = null;
   state.confirmDeleteNoteId = null;
+  state.openLine = null;
 
   if (state.flash) {
     showMessage(state.flash.text, state.flash.isError);
@@ -356,9 +369,15 @@ function renderList() {
       const items = group.recipes
         .sort((a, b) => a.title.localeCompare(b.title))
         .map((r) => {
-          const noteCount = state.notes.filter((n) => String(n.recipe_id) === String(r.recipe_id)).length;
-          const noteText = noteCount ? ` <span class="quiet">· ${noteCount} ${noteCount === 1 ? "note" : "notes"}</span>` : "";
-          return `<li><a href="${recipeHref(r.recipe_id)}">${escapeHtml(r.title)}</a>${noteText}</li>`;
+          const notes = state.notes.filter((n) => String(n.recipe_id) === String(r.recipe_id));
+          const comments = notes.filter((n) => !n.section).length;
+          const lineNotes = notes.length - comments;
+          const counts = [
+            comments ? `${comments} ${comments === 1 ? "comment" : "comments"}` : "",
+            lineNotes ? `${lineNotes} ${lineNotes === 1 ? "note" : "notes"}` : ""
+          ].filter(Boolean);
+          const countText = counts.map((c) => ` <span class="quiet">· ${c}</span>`).join("");
+          return `<li><a href="${recipeHref(r.recipe_id)}">${escapeHtml(r.title)}</a>${countText}</li>`;
         })
         .join("");
       return `<h2 class="category-heading">${escapeHtml(group.name)}</h2><ul class="recipe-list">${items}</ul>`;
@@ -367,6 +386,93 @@ function renderList() {
 }
 
 // --- One Recipe ---
+const LINE_SECTIONS = { ingredients: { ordered: false }, steps: { ordered: true } };
+
+// A small speech bubble, drawn in the text color, for the note markers next to lines.
+const BUBBLE_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H2.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z" fill="currentColor"/></svg>`;
+
+function notesFor(recipe) {
+  return state.notes
+    .filter((n) => String(n.recipe_id) === String(recipe.recipe_id))
+    .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+}
+
+const comparableLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
+// Puts each line note on its line. A note remembers the line's position and text; if the recipe
+// has been edited since, it follows its text to the nearest line that still matches. If no line
+// matches any more, the note is "detached" and listed with the comments instead (decision 0005).
+function placeLineNotes(recipe, notes) {
+  const placed = { ingredients: new Map(), steps: new Map() };
+  const detached = [];
+  Object.entries(LINE_SECTIONS).forEach(([section, { ordered }]) => {
+    const lines = lineItems(recipe[section], ordered).map(comparableLine);
+    notes
+      .filter((n) => n.section === section)
+      .forEach((n) => {
+        const target = comparableLine(n.line_text);
+        const want = Number(n.line_index) || 0;
+        let best = -1;
+        lines.forEach((line, i) => {
+          if (line === target && (best === -1 || Math.abs(i - want) < Math.abs(best - want))) best = i;
+        });
+        if (best === -1) {
+          detached.push(n);
+        } else {
+          if (!placed[section].has(best)) placed[section].set(best, []);
+          placed[section].get(best).push(n);
+        }
+      });
+  });
+  return { placed, detached };
+}
+
+function lineName(section, index) {
+  return section === "steps" ? `step ${index + 1}` : "this ingredient";
+}
+
+function isOpenLine(section, index) {
+  return state.openLine?.section === section && state.openLine.index === index;
+}
+
+// One ingredient or step: the text (highlighted if it has notes), a bubble marker with the
+// note count (or "+" on hover, to add one), and, if it's the open line, its notes card.
+function lineItemRenderer(section, placed) {
+  return (index, text) => {
+    const notes = placed.get(index) || [];
+    const open = isOpenLine(section, index);
+    const name = lineName(section, index);
+    const classes = ["line", notes.length ? "has-notes" : "", open ? "is-open" : ""].filter(Boolean).join(" ");
+    const label = notes.length ? `${notes.length} ${notes.length === 1 ? "note" : "notes"} on ${name}` : `Add a note to ${name}`;
+    const count = notes.length ? `<span class="line-count">${notes.length}</span>` : `<span class="line-add">+</span>`;
+    return {
+      attrs: ` class="${classes}" data-line-section="${section}" data-line-index="${index}"`,
+      html:
+        `<span class="line-text">${escapeHtml(text)}</span> ` +
+        `<button type="button" class="line-marker" aria-expanded="${open}" aria-label="${label}">${BUBBLE_ICON}${count}</button>` +
+        (open ? lineThreadHtml(name, notes) : "")
+    };
+  };
+}
+
+function lineThreadHtml(name, notes) {
+  return `
+    <div class="line-thread" role="group" aria-label="Notes on ${name}">
+      <div class="line-thread-head">
+        <span>Notes on ${name}</span>
+        <button type="button" class="link-button" data-action="close-line" aria-label="Close notes">×</button>
+      </div>
+      ${notes.length ? `<ul class="notes-list">${notes.map((n) => noteItemHtml(n, "note")).join("")}</ul>` : ""}
+      <form class="line-note-form stacked-form">
+        <label for="line-note-text" class="visually-hidden">Add a note to ${name}</label>
+        <textarea id="line-note-text" rows="2" required placeholder="${notes.length ? "Add another note…" : "Add a note…"}"></textarea>
+        <div class="form-actions">
+          <button type="submit" class="button primary small">Add note</button>
+        </div>
+      </form>
+    </div>`;
+}
+
 function renderRecipe(recipe) {
   const meta = [];
   if (hasText(recipe.servings)) {
@@ -378,11 +484,18 @@ function renderRecipe(recipe) {
     meta.push(`<a href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noopener noreferrer">Original from ${escapeHtml(hostName(recipe.source_url))}</a>`);
   }
 
+  const notes = notesFor(recipe);
+  const { placed, detached } = placeLineNotes(recipe, notes);
+
   const photo = isWebUrl(recipe.image_url)
     ? `<img class="recipe-photo" src="${escapeHtml(recipe.image_url)}" alt="" referrerpolicy="no-referrer" />`
     : "";
-  const ingredients = renderLines(recipe.ingredients, false) || `<p class="quiet">No ingredients listed yet.</p>`;
-  const steps = renderLines(recipe.steps, true) || `<p class="quiet">No steps listed yet.</p>`;
+  const ingredients =
+    renderLines(recipe.ingredients, false, lineItemRenderer("ingredients", placed.ingredients)) ||
+    `<p class="quiet">No ingredients listed yet.</p>`;
+  const steps =
+    renderLines(recipe.steps, true, lineItemRenderer("steps", placed.steps)) || `<p class="quiet">No steps listed yet.</p>`;
+  const hasLines = lineItems(recipe.ingredients, false).length + lineItems(recipe.steps, true).length > 0;
   const added = [recipe.added_by ? `Added by ${escapeHtml(recipe.added_by)}` : "", formatDate(recipe.timestamp)]
     .filter(Boolean)
     .join(" on ");
@@ -397,6 +510,7 @@ function renderRecipe(recipe) {
     ${photo}
     ${hasText(recipe.description) ? `<p class="description">${escapeHtml(recipe.description.trim())}</p>` : ""}
     <div class="recipe-body">
+      ${hasLines ? `<p class="quiet small line-hint">Tap any ingredient or step to add a note to it.</p>` : ""}
       <section class="ingredients"><h2>Ingredients</h2>${ingredients}</section>
       <section class="steps"><h2>Steps</h2>${steps}</section>
     </div>
@@ -406,76 +520,115 @@ function renderRecipe(recipe) {
   // Some sites block their photos from being shown elsewhere; hide broken images.
   el.recipeArticle.querySelector(".recipe-photo")?.addEventListener("error", (e) => e.target.remove());
 
-  renderNotes(recipe);
+  renderComments(notes.filter((n) => !n.section).concat(detached));
 }
 
-// --- Notes ---
-function renderNotes(recipe) {
-  const notes = state.notes
-    .filter((n) => String(n.recipe_id) === String(recipe.recipe_id))
-    .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
-
-  if (notes.length === 0) {
-    el.notesList.innerHTML = `<li class="quiet">No notes yet.</li>`;
-    return;
+// --- Comments & Notes ---
+// Both are stored as notes (decision 0005). Comments are about the whole recipe and are listed at
+// the bottom; notes are attached to one ingredient or step. `kind` is "comment" or "note".
+function noteItemHtml(n, kind) {
+  const mine = sameName(n.author_name, state.userName);
+  const editing = mine && state.editingNoteId === n.note_id;
+  let body;
+  if (editing) {
+    body = `
+      <form class="note-edit-form stacked-form">
+        <label for="note-edit-text" class="visually-hidden">Edit ${kind}</label>
+        <textarea id="note-edit-text" rows="3" required>${escapeHtml(n.note_text)}</textarea>
+        <div class="form-actions">
+          <button type="submit" class="button primary small">Save</button>
+          <button type="button" class="link-button" data-action="cancel-edit">Cancel</button>
+        </div>
+      </form>`;
+  } else {
+    body = `<p class="note-text">${escapeHtml(n.note_text)}</p>`;
   }
 
-  el.notesList.innerHTML = notes
-    .map((n) => {
-      const mine = sameName(n.author_name, state.userName);
-      const editing = mine && state.editingNoteId === n.note_id;
-      let body;
-      if (editing) {
-        body = `
-          <form class="note-edit-form stacked-form">
-            <label for="note-edit-text" class="visually-hidden">Edit note</label>
-            <textarea id="note-edit-text" rows="3" required>${escapeHtml(n.note_text)}</textarea>
-            <div class="form-actions">
-              <button type="submit" class="button primary small">Save</button>
-              <button type="button" class="link-button" data-action="cancel-edit">Cancel</button>
-            </div>
-          </form>`;
-      } else {
-        body = `<p class="note-text">${escapeHtml(n.note_text)}</p>`;
-      }
+  let actions = "";
+  if (mine && !editing) {
+    actions =
+      state.confirmDeleteNoteId === n.note_id
+        ? `<span>Delete this ${kind}?</span>
+           <button type="button" class="link-button danger" data-action="confirm-delete">Delete</button>
+           <button type="button" class="link-button" data-action="cancel-delete">Keep</button>`
+        : `<button type="button" class="link-button" data-action="edit">Edit</button>
+           <button type="button" class="link-button" data-action="delete">Delete</button>`;
+  }
 
-      let actions = "";
-      if (mine && !editing) {
-        actions =
-          state.confirmDeleteNoteId === n.note_id
-            ? `<span>Delete this note?</span>
-               <button type="button" class="link-button danger" data-action="confirm-delete">Delete</button>
-               <button type="button" class="link-button" data-action="cancel-delete">Keep</button>`
-            : `<button type="button" class="link-button" data-action="edit">Edit</button>
-               <button type="button" class="link-button" data-action="delete">Delete</button>`;
-      }
+  // A note whose line was edited away is shown with the comments, quoting the line it was on.
+  const anchor = n.section && kind === "comment"
+    ? `<p class="note-anchor quiet small">Note on ${n.section === "steps" ? "a step" : "an ingredient"} that has since changed: “${escapeHtml(n.line_text)}”</p>`
+    : "";
 
-      return `
-        <li class="note" data-note-id="${escapeHtml(n.note_id)}">
-          <p class="note-meta"><span class="note-author">${escapeHtml(n.author_name)}</span> <span class="quiet">· ${escapeHtml(formatDate(n.timestamp))}</span></p>
-          ${body}
-          ${actions ? `<div class="note-actions">${actions}</div>` : ""}
-        </li>`;
-    })
-    .join("");
+  return `
+    <li class="note" data-note-id="${escapeHtml(n.note_id)}" data-kind="${kind}">
+      <p class="note-meta"><span class="note-author">${escapeHtml(n.author_name)}</span> <span class="quiet">· ${escapeHtml(formatDate(n.timestamp))}</span></p>
+      ${anchor}
+      ${body}
+      ${actions ? `<div class="note-actions">${actions}</div>` : ""}
+    </li>`;
+}
+
+function renderComments(comments) {
+  el.notesList.innerHTML = comments.length
+    ? comments
+        .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)))
+        .map((n) => noteItemHtml(n, "comment"))
+        .join("")
+    : `<li class="quiet">No comments yet.</li>`;
 }
 
 function rerenderCurrentRecipe() {
   const recipe = findRecipe(currentRoute().id);
-  if (recipe) renderNotes(recipe);
+  if (recipe) renderRecipe(recipe);
 }
 
-el.notesList.addEventListener("click", (e) => {
-  const button = e.target.closest("[data-action]");
-  if (!button) return;
-  const noteId = button.closest(".note").dataset.noteId;
+function lineElement(section, index) {
+  return el.recipeArticle.querySelector(`[data-line-section="${section}"][data-line-index="${index}"]`);
+}
+
+function openLineElement() {
+  return state.openLine ? lineElement(state.openLine.section, state.openLine.index) : null;
+}
+
+// Closes the notes card and puts keyboard focus back on that line's marker.
+function closeOpenLine() {
+  if (!state.openLine) return;
+  const { section, index } = state.openLine;
+  toggleLine(section, index);
+  lineElement(section, index)?.querySelector(".line-marker")?.focus();
+}
+
+function toggleLine(section, index) {
+  const closing = isOpenLine(section, index);
+  state.openLine = closing ? null : { section, index };
+  state.editingNoteId = null;
+  state.confirmDeleteNoteId = null;
+  rerenderCurrentRecipe();
+  // An empty line was opened to write a note, so start typing. A line with notes was opened to
+  // read them; don't pop up a phone keyboard over them.
+  const line = openLineElement();
+  if (line && !line.classList.contains("has-notes")) line.querySelector("#line-note-text")?.focus();
+}
+
+// Edit / delete buttons, the same for comments and line notes.
+function handleNoteAction(button) {
   const action = button.dataset.action;
+  if (action === "close-line") {
+    closeOpenLine();
+    return;
+  }
+
+  const item = button.closest(".note");
+  const noteId = item.dataset.noteId;
+  const kind = item.dataset.kind;
+  const Kind = kind === "note" ? "Note" : "Comment";
 
   if (action === "edit") {
     state.editingNoteId = noteId;
     state.confirmDeleteNoteId = null;
     rerenderCurrentRecipe();
-    el.notesList.querySelector("#note-edit-text")?.focus();
+    document.getElementById("note-edit-text")?.focus();
   } else if (action === "cancel-edit") {
     state.editingNoteId = null;
     rerenderCurrentRecipe();
@@ -492,23 +645,24 @@ el.notesList.addEventListener("click", (e) => {
         state.notes = state.notes.filter((n) => n.note_id !== noteId);
         state.confirmDeleteNoteId = null;
         rerenderCurrentRecipe();
-        showMessage("Note deleted.");
+        showMessage(`${Kind} deleted.`);
       } catch (err) {
         showMessage(err.message, true);
       }
     });
   }
-});
+}
 
-el.notesList.addEventListener("submit", (e) => {
-  if (!e.target.classList.contains("note-edit-form")) return;
-  e.preventDefault();
-  const noteId = e.target.closest(".note").dataset.noteId;
-  const textarea = e.target.querySelector("textarea");
-  runOnce(`editNote:${noteId}`, e.target.querySelector('[type="submit"]'), async () => {
+function handleNoteEdit(form) {
+  const item = form.closest(".note");
+  const noteId = item.dataset.noteId;
+  const kind = item.dataset.kind;
+  const Kind = kind === "note" ? "Note" : "Comment";
+  const textarea = form.querySelector("textarea");
+  runOnce(`editNote:${noteId}`, form.querySelector('[type="submit"]'), async () => {
     const note_text = textarea.value.trim();
     if (!note_text) {
-      showMessage("A note can’t be empty. Use Delete to remove it.", true);
+      showMessage(`A ${kind} can’t be empty. Use Delete to remove it.`, true);
       return;
     }
     try {
@@ -516,11 +670,72 @@ el.notesList.addEventListener("submit", (e) => {
       state.notes = state.notes.map((n) => (n.note_id === noteId ? res.note : n));
       state.editingNoteId = null;
       rerenderCurrentRecipe();
-      showMessage("Note updated.");
+      showMessage(`${Kind} updated.`);
     } catch (err) {
       showMessage(err.message, true);
     }
   });
+}
+
+el.notesList.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-action]");
+  if (button) handleNoteAction(button);
+});
+
+el.recipeArticle.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-action]");
+  if (button) {
+    handleNoteAction(button);
+    return;
+  }
+  // Clicking an ingredient or step (or its marker) opens or closes its notes, but not clicks
+  // inside the notes card, and not when someone is selecting text to copy.
+  const line = e.target.closest("[data-line-section]");
+  if (!line || e.target.closest(".line-thread")) return;
+  if (String(window.getSelection?.() ?? "").trim()) return;
+  toggleLine(line.dataset.lineSection, Number(line.dataset.lineIndex));
+});
+
+[el.notesList, el.recipeArticle].forEach((container) => {
+  container.addEventListener("submit", (e) => {
+    if (!e.target.classList.contains("note-edit-form")) return;
+    e.preventDefault();
+    handleNoteEdit(e.target);
+  });
+});
+
+el.recipeArticle.addEventListener("submit", (e) => {
+  if (!e.target.classList.contains("line-note-form")) return;
+  e.preventDefault();
+  const form = e.target;
+  runOnce("addLineNote", form.querySelector('[type="submit"]'), async () => {
+    const recipe = findRecipe(currentRoute().id);
+    const { section, index } = state.openLine || {};
+    if (!recipe || !section) return;
+    const note_text = form.querySelector("textarea").value.trim();
+    if (!note_text) {
+      showMessage("Write something first.", true);
+      return;
+    }
+    try {
+      const res = await apiRequest("addNote", {
+        recipe_id: recipe.recipe_id,
+        author_name: state.userName,
+        note_text,
+        section,
+        line_index: index,
+        line_text: lineItems(recipe[section], LINE_SECTIONS[section].ordered)[index]
+      });
+      state.notes.push(res.note);
+      rerenderCurrentRecipe();
+    } catch (err) {
+      showMessage(err.message, true);
+    }
+  });
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && currentRoute().view === "recipe") closeOpenLine();
 });
 
 el.noteForm.addEventListener("submit", (e) => {
@@ -537,7 +752,7 @@ el.noteForm.addEventListener("submit", (e) => {
       state.notes.push(res.note);
       el.noteText.value = "";
       rerenderCurrentRecipe();
-      showMessage("Note added.");
+      showMessage("Comment added.");
     } catch (err) {
       showMessage(err.message, true);
     }

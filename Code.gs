@@ -15,21 +15,27 @@ const RECIPE_COLUMNS = [
   "recipe_id", "title", "category", "servings", "time", "ingredients", "steps",
   "description", "source_url", "image_url", "added_by", "timestamp"
 ];
-const NOTE_COLUMNS = ["note_id", "recipe_id", "timestamp", "author_name", "note_text"];
+// A note with a blank section is a comment on the whole recipe. A note with section "ingredients"
+// or "steps" is attached to one line, remembered by position and text (see docs/decisions/0005).
+const NOTE_COLUMNS = ["note_id", "recipe_id", "timestamp", "author_name", "note_text", "section", "line_index", "line_text"];
+const NOTE_SECTIONS = ["", "ingredients", "steps"];
 
 // Fields a person can fill in or edit; the rest are set by the server.
 const EDITABLE_RECIPE_FIELDS = [
   "title", "category", "servings", "time", "ingredients", "steps", "description", "source_url", "image_url"
 ];
 
-// Run this once from the Apps Script editor (choose setupSheets, then Run) to create the
-// Recipes and Notes tabs with their header rows. Existing tabs are left alone.
+// Run this from the Apps Script editor (choose setupSheets, then Run) to create the Recipes and
+// Notes tabs with their header rows. Run it again after an update adds columns: it fills in
+// any blank header cells and leaves everything else alone.
 function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS]].forEach(function (pair) {
-    if (ss.getSheetByName(pair[0])) return;
-    const sheet = ss.insertSheet(pair[0]);
-    sheet.getRange(1, 1, 1, pair[1].length).setValues([pair[1]]);
+    const sheet = ss.getSheetByName(pair[0]) || ss.insertSheet(pair[0]);
+    const header = sheet.getLastRow() ? sheet.getDataRange().getValues()[0] : [];
+    pair[1].forEach(function (name, i) {
+      if (!String(header[i] === undefined ? "" : header[i]).trim()) sheet.getRange(1, i + 1).setValue(name);
+    });
     sheet.setFrozenRows(1);
   });
 }
@@ -198,10 +204,25 @@ function doPost(e) {
           recipe_id: String(payload.recipe_id || ""),
           timestamp: new Date().toISOString(),
           author_name: String(payload.author_name || "").trim(),
-          note_text: String(payload.note_text || "").replace(/\r\n/g, "\n").trim()
+          note_text: String(payload.note_text || "").replace(/\r\n/g, "\n").trim(),
+          section: String(payload.section || ""),
+          line_index: "",
+          line_text: ""
         };
         if (!note.recipe_id || !note.author_name || !note.note_text) {
           return jsonResponse({ ok: false, error: "Missing required note fields." });
+        }
+        if (NOTE_SECTIONS.indexOf(note.section) === -1) {
+          return jsonResponse({ ok: false, error: "Notes can only go on ingredients or steps." });
+        }
+        if (note.section) {
+          const raw = payload.line_index;
+          const lineIndex = typeof raw === "number" || (typeof raw === "string" && raw.trim()) ? Number(raw) : NaN;
+          note.line_text = String(payload.line_text || "").trim();
+          if (!(lineIndex >= 0) || Math.floor(lineIndex) !== lineIndex || !note.line_text) {
+            return jsonResponse({ ok: false, error: "Missing which line the note is for." });
+          }
+          note.line_index = String(lineIndex);
         }
         if (!findRowById(ss.getSheetByName("Recipes"), note.recipe_id)) {
           return jsonResponse({ ok: false, error: "Recipe not found. It may have been deleted." });

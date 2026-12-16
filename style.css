@@ -13,6 +13,9 @@
   --error: #9f2a1c;
   --error-bg: #f8e8e4;
   --note-bg: #f4eee2;
+  /* Behind ingredients and steps that have notes, like highlighted text with a comment. */
+  --highlight: #f8e7bd;
+  --highlight-strong: #f1d184;
 }
 
 html {
@@ -475,7 +478,142 @@ textarea {
   font-weight: 700;
 }
 
-/* --- Notes --- */
+/* --- Line notes (notes on one ingredient or step) --- */
+.line-hint {
+  margin: 1.2rem 0 -0.8rem;
+}
+
+.recipe-body li.line {
+  position: relative;
+  cursor: pointer;
+}
+
+.line-text {
+  margin: 0 -0.15em;
+  padding: 0 0.15em;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@media (hover: hover) {
+  li.line:hover .line-text {
+    background: var(--note-bg);
+  }
+}
+
+li.line.has-notes .line-text {
+  background: var(--highlight);
+}
+
+li.line.is-open .line-text {
+  background: var(--highlight-strong);
+}
+
+.line-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  margin-left: 0.15em;
+  padding: 0 0.35em;
+  border: 1px solid var(--field-border);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.45;
+  vertical-align: 0.1em;
+  cursor: pointer;
+}
+
+.line-marker svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+/* Lines without notes only show their "+" marker on hover or keyboard focus. */
+li.line:not(.has-notes):not(.is-open) .line-marker {
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  li.line:hover .line-marker {
+    opacity: 1 !important;
+  }
+}
+
+li.line .line-marker:focus-visible {
+  opacity: 1 !important;
+}
+
+/* The notes card: under the line on phones and narrower windows, in the right margin
+   (like comments in Google Docs) when the window is wide enough. */
+.line-thread {
+  margin: 0.5rem 0 0.4rem;
+  padding: 0.55rem 0.75rem 0.15rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--highlight-strong);
+  border-radius: 6px;
+  background: #fffdf8;
+  box-shadow: 0 1px 4px rgba(28, 26, 23, 0.08);
+  font-size: 0.85rem;
+  cursor: auto;
+}
+
+.line-thread-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.35rem;
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.line-thread-head .link-button {
+  padding: 0 0.2rem;
+  text-decoration: none;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+/* The card sits inside a recipe list item, so undo the list styles it would inherit. */
+.recipe-body .line-thread .notes-list {
+  margin: 0;
+  padding: 0;
+}
+
+.line-thread .note {
+  margin-bottom: 0.45rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.line-thread .note-meta,
+.line-thread .note-actions {
+  font-size: 0.75rem;
+}
+
+.line-thread .stacked-form .form-actions {
+  margin: 0.4rem 0 0.5rem;
+}
+
+.line-thread textarea {
+  font-size: max(0.85rem, 16px);
+}
+
+@media (min-width: 1300px) {
+  .line-thread {
+    position: absolute;
+    z-index: 2;
+    top: -0.35rem;
+    left: calc(100% + 1.2rem);
+    width: 11.5rem;
+    margin: 0;
+  }
+}
+
+/* --- Comments --- */
 .notes {
   margin-top: 2.5rem;
   padding-top: 0.5rem;
@@ -507,6 +645,11 @@ textarea {
 .note-text {
   margin: 0;
   white-space: pre-line;
+}
+
+.note-anchor {
+  margin: 0 0 0.2rem;
+  font-style: italic;
 }
 
 .note-actions {

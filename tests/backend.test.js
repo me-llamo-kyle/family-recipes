@@ -6,7 +6,7 @@ const { loadBackend } = require("./fake-google");
 
 const KEY = "family-pw";
 const RECIPE_HEADER = ["recipe_id", "title", "category", "servings", "time", "ingredients", "steps", "description", "source_url", "image_url", "added_by", "timestamp"];
-const NOTE_HEADER = ["note_id", "recipe_id", "timestamp", "author_name", "note_text"];
+const NOTE_HEADER = ["note_id", "recipe_id", "timestamp", "author_name", "note_text", "section", "line_index", "line_text"];
 
 // The second recipe row is short (no description/links), like a row typed in by hand.
 function sheets() {
@@ -16,8 +16,9 @@ function sheets() {
       ["r1", "Banana Bread", "Baking", "1 loaf", "1 hr", "3 bananas\n2 cups flour", "Mash.\nBake.", "Mom's", "https://example.com/bb", "", "Mom", "2026-11-01T00:00:00.000Z"],
       ["r2", "Toast", "Breakfast", 2]
     ],
+    // n1 is a comment from before line notes existed, so its row is short.
     Notes: [
-      NOTE_HEADER,
+      NOTE_HEADER.slice(0, 5),
       ["n1", "r1", "2026-11-02T00:00:00.000Z", "Alex", "Add walnuts"]
     ]
   };
@@ -53,7 +54,10 @@ describe("fetchData", () => {
       description: "", source_url: "", image_url: "", added_by: "", timestamp: ""
     });
     assert.deepEqual(res.notes, [
-      { note_id: "n1", recipe_id: "r1", timestamp: "2026-11-02T00:00:00.000Z", author_name: "Alex", note_text: "Add walnuts" }
+      {
+        note_id: "n1", recipe_id: "r1", timestamp: "2026-11-02T00:00:00.000Z", author_name: "Alex", note_text: "Add walnuts",
+        section: "", line_index: "", line_text: ""
+      }
     ]);
   });
 
@@ -142,6 +146,44 @@ describe("notes", () => {
     assert.deepEqual(b.sheets.Notes.rows.at(-1).slice(1, 5), ["r1", res.note.timestamp, "Kyle", "Used less sugar\nStill great"]);
   });
 
+  test("a note can be attached to one ingredient or step", () => {
+    const b = backend();
+    const res = b.post({
+      action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "Use 4",
+      section: "ingredients", line_index: 0, line_text: " 3 bananas "
+    });
+    assert.equal(res.ok, true);
+    assert.deepEqual([res.note.section, res.note.line_index, res.note.line_text], ["ingredients", "0", "3 bananas"]);
+    assert.deepEqual(b.sheets.Notes.rows.at(-1).slice(4), ["Use 4", "ingredients", "0", "3 bananas"]);
+
+    const fetched = b.post({ action: "fetchData", key: KEY }).notes.at(-1);
+    assert.deepEqual([fetched.section, fetched.line_index, fetched.line_text], ["ingredients", "0", "3 bananas"]);
+  });
+
+  test("a comment (no section) ignores line fields", () => {
+    const res = backend().post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "Yum", line_index: 3, line_text: "x" });
+    assert.deepEqual([res.note.section, res.note.line_index, res.note.line_text], ["", "", ""]);
+  });
+
+  test("line notes need a valid section, line number and line text", () => {
+    const post = (extra) =>
+      backend().post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "hi", ...extra });
+    assert.match(post({ section: "title", line_index: 0, line_text: "x" }).error, /ingredients or steps/);
+    for (const line_index of [undefined, null, "", -1, 1.5, "abc"]) {
+      assert.match(post({ section: "steps", line_index, line_text: "Mash." }).error, /which line/, `line_index ${line_index}`);
+    }
+    assert.match(post({ section: "steps", line_index: 0, line_text: "  " }).error, /which line/);
+    assert.equal(post({ section: "steps", line_index: "2", line_text: "Bake." }).ok, true);
+  });
+
+  test("editing a line note keeps it on its line", () => {
+    const b = backend();
+    const { note } = b.post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "a", section: "steps", line_index: 1, line_text: "Bake." });
+    const res = b.post({ action: "editNote", key: KEY, note_id: note.note_id, author_name: "Kyle", note_text: "b" });
+    assert.deepEqual([res.note.note_text, res.note.section, res.note.line_index, res.note.line_text], ["b", "steps", "1", "Bake."]);
+    assert.deepEqual(b.sheets.Notes.rows.at(-1).slice(4), ["b", "steps", "1", "Bake."]);
+  });
+
   test("addNote rejects empty notes and unknown recipes", () => {
     assert.equal(backend().post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "  " }).ok, false);
     assert.match(backend().post({ action: "addNote", key: KEY, recipe_id: "zz", author_name: "Kyle", note_text: "hi" }).error, /not found/);
@@ -173,12 +215,21 @@ describe("notes", () => {
 });
 
 describe("setupSheets", () => {
-  test("creates missing tabs with headers and leaves existing ones alone", () => {
-    const b = loadBackend({ sheets: { Recipes: [["custom"]] } });
+  test("creates missing tabs with headers", () => {
+    const b = loadBackend({ sheets: { Recipes: [RECIPE_HEADER] } });
     b.fn.setupSheets();
-    assert.deepEqual(b.sheets.Recipes.rows, [["custom"]]);
     assert.deepEqual(b.sheets.Notes.rows, [NOTE_HEADER]);
     assert.equal(b.sheets.Notes.frozenRows, 1);
+  });
+
+  test("running it again adds headers for new columns without touching anything else", () => {
+    const s = sheets();
+    s.Notes[0][1] = "Recipe (my label)";
+    const b = loadBackend({ sheets: s });
+    b.fn.setupSheets();
+    assert.deepEqual(b.sheets.Notes.rows[0], ["note_id", "Recipe (my label)", ...NOTE_HEADER.slice(2)]);
+    assert.deepEqual(b.sheets.Notes.rows[1], ["n1", "r1", "2026-11-02T00:00:00.000Z", "Alex", "Add walnuts"]);
+    assert.deepEqual(b.sheets.Recipes.rows[0], RECIPE_HEADER);
   });
 
   test("the header rows match the documented columns", () => {

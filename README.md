@@ -60,6 +60,8 @@ The Apps Script code lives in [`Code.gs`](Code.gs). It's attached to the Google 
 1. Paste the new `Code.gs` over the code in the Apps Script editor and save.
 2. Choose **Deploy → Manage deployments → ✏️ Edit**, set *Version* to **New version**, and deploy.
    The URL stays the same. (Do this for the test copy first, then the real one.)
+3. If the update added Sheet columns, run **setupSheets** once (function picker → Run). It fills in
+   any missing header cells and leaves everything else alone.
 
 **The password is not in the code.** It's stored in **Project Settings → Script Properties** as
 `ACCESS_KEY`. If that property is missing, the backend rejects every request. To change the password,
@@ -73,10 +75,15 @@ Values are stored as plain text.
 | Sheet   | Columns |
 | ------- | ------- |
 | Recipes | `recipe_id`, `title`, `category`, `servings`, `time`, `ingredients`, `steps`, `description`, `source_url`, `image_url`, `added_by`, `timestamp` |
-| Notes   | `note_id`, `recipe_id`, `timestamp`, `author_name`, `note_text` |
+| Notes   | `note_id`, `recipe_id`, `timestamp`, `author_name`, `note_text`, `section`, `line_index`, `line_text` |
 
 `ingredients` and `steps` hold one item per line. A line ending in a colon (`For the sauce:`) is a
 section heading. See [decision 0004](docs/decisions/0004-recipe-text-format.md).
+
+The Notes tab holds both kinds of note. With `section` blank, it's a **comment** on the whole recipe.
+With `section` set to `ingredients` or `steps`, it's a **note on one line**: `line_index` is that line's
+position (counting from 0, headings not counted) and `line_text` is what the line said. See
+[decision 0005](docs/decisions/0005-notes-on-lines.md).
 
 You can fix anything directly in the Sheet. To delete a recipe, delete its row (and its notes'
 rows, if you want them gone too).

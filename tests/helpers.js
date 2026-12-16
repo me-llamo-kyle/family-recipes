@@ -50,7 +50,10 @@ function createFakeBackend(seed = {}, imports = {}) {
     },
 
     addNote: (b) => {
-      const note = { note_id: id("n"), recipe_id: b.recipe_id, author_name: b.author_name, note_text: b.note_text, timestamp: new Date().toISOString() };
+      const note = {
+        note_id: id("n"), recipe_id: b.recipe_id, author_name: b.author_name, note_text: b.note_text, timestamp: new Date().toISOString(),
+        section: b.section || "", line_index: b.section ? String(b.line_index) : "", line_text: b.section ? b.line_text : ""
+      };
       db.notes.push(note);
       return { note: structuredClone(note) };
     },

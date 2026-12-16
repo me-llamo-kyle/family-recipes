@@ -60,14 +60,15 @@
     <section id="recipe-view" class="hidden">
       <article id="recipe-article"></article>
 
+      <!-- Comments on the whole recipe. (They're stored as notes with no line; see decision 0005.) -->
       <section class="notes">
-        <h2>Notes</h2>
+        <h2>Comments</h2>
         <ul id="notes-list" class="notes-list"></ul>
         <form id="note-form" class="stacked-form">
-          <label for="note-text">Add a note</label>
+          <label for="note-text">Add a comment</label>
           <textarea id="note-text" rows="3" required placeholder="How did it go? Any changes you’d make next time?"></textarea>
           <div class="form-actions">
-            <button type="submit" class="button primary">Add note</button>
+            <button type="submit" class="button primary">Add comment</button>
           </div>
         </form>
       </section>

@@ -32,6 +32,7 @@ Unsorted, not agreed yet:
 
 ## Done
 
+- **2026-12-15:** notes on single ingredients and steps, shown like document comments (decision 0005). The bottom section is now "Comments".
 - **2026-12-12:** while data loads, the header robot switches to `chef-bot-thinking.svg`: whisk hand on hip, other hand on chin, and a spinning loading wheel on his display.
 - **2026-12-11:** red site title; hand-drawn chef robot logo (`chef-bot.svg`), also used as the browser tab icon. Hovering the title swaps in `chef-bot-happy.svg` (waving, heart eyes).
 - **2026-12-09: first version.** Shared-password sign-in, recipe list with search and categories,

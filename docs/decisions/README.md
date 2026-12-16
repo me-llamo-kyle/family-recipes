@@ -25,3 +25,4 @@ the options that were considered and turned down.
 | [0002](0002-import-recipes-in-apps-script.md) | Import recipes from links in Apps Script, using schema.org data | Accepted |
 | [0003](0003-typography-and-look.md) | Typography and look | Accepted |
 | [0004](0004-recipe-text-format.md) | Store ingredients and steps as plain lines of text | Accepted |
+| [0005](0005-notes-on-lines.md) | Notes on single ingredients and steps | Accepted |
