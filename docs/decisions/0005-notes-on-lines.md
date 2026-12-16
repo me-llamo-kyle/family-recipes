@@ -1,6 +1,6 @@
 # 0005. Notes on single ingredients and steps
 
-- **Status:** Accepted
+- **Status:** Accepted. The look of line notes was changed by [0006](0006-handwritten-margin-notes.md).
 - **Date:** 2026-12-15
 
 ## Context

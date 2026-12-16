@@ -24,10 +24,11 @@ function seed() {
 }
 
 // seed() plus notes on single lines of the lasagna. In its steps, "Simmer." is step 2 (index 1).
+// Times are noon UTC so the dates shown don't shift a day in US time zones.
 function lineSeed() {
   const s = seed();
   const line = (note_id, section, line_index, line_text, author_name, note_text, day) =>
-    ({ note_id, recipe_id: "r1", section, line_index, line_text, author_name, note_text, timestamp: `2026-11-${day}T00:00:00.000Z` });
+    ({ note_id, recipe_id: "r1", section, line_index, line_text, author_name, note_text, timestamp: `2026-11-${day}T12:00:00.000Z` });
   s.notes.push(
     line("l1", "steps", "1", "Simmer.", "Alex", "Simmer for 40 minutes, not 20", "10"),
     line("l2", "steps", "1", "simmer. ", "kyle", "Agreed, and stir often", "11"),
@@ -367,15 +368,16 @@ describe("line notes", () => {
     assert.deepEqual(app.$$("#notes-list .note-text").map((n) => n.textContent), ["Use more cheese", "Freezes well", "Half pork is nice"]);
   });
 
-  test("clicking a line opens its notes, oldest first; clicking it again closes them", async () => {
+  test("clicking a line opens the latest writer's note, signed; clicking it again closes it", async () => {
     app = await loadApp({ seed: lineSeed() });
     await app.go("#/recipe/r1");
 
     line("steps", 1).querySelector(".line-text").click();
     assert.ok(line("steps", 1).classList.contains("is-open"));
     assert.equal(line("steps", 1).querySelector(".line-marker").getAttribute("aria-expanded"), "true");
-    assert.match(app.$(".line-thread-head").textContent, /Notes on step 2/);
-    assert.deepEqual(threadNotes(), ["Simmer for 40 minutes, not 20", "Agreed, and stir often"]);
+    assert.equal(app.$(".line-thread").getAttribute("aria-label"), "Notes on step 2");
+    assert.deepEqual(threadNotes(), ["Agreed, and stir often"], "only one person's notes show at a time");
+    assert.match(app.$(".margin-sig").textContent, /^— kyle, Nov 11(, 2026)?$/);
     assert.notEqual(app.document.activeElement?.id, "line-note-text", "reading notes shouldn't pop up the keyboard");
 
     line("steps", 1).querySelector(".line-marker").click();
@@ -419,7 +421,9 @@ describe("line notes", () => {
     await app.go("#/recipe/r1");
 
     line("ingredients", 1).click();
-    assert.match(app.$(".line-thread-head").textContent, /Notes on this ingredient/);
+    assert.equal(app.$(".line-thread").getAttribute("aria-label"), "Notes on this ingredient");
+    assert.equal(app.$("#margin-author"), null, "no one to choose between");
+    assert.equal(app.$("#line-note-text").placeholder, "Write a note…");
     assert.equal(app.document.activeElement?.id, "line-note-text", "an empty line opens ready to type");
 
     app.$("#line-note-text").value = "  Fire-roasted is better ";
@@ -439,18 +443,64 @@ describe("line notes", () => {
     assert.equal(app.$("#line-note-text").value, "");
   });
 
-  test("several people's notes on the same step stack up as a thread", async () => {
+  const pick = (key) => {
+    const select = app.$("#margin-author");
+    select.value = key;
+    select.dispatchEvent(new app.window.Event("change", { bubbles: true }));
+  };
+  const options = () => app.$$("#margin-author option").map((o) => [o.value, o.textContent, o.selected]);
+
+  test("when several people wrote on a line, 'Notes from' picks whose notes show", async () => {
+    app = await loadApp({ seed: lineSeed() });
+    await app.go("#/recipe/r1");
+    line("steps", 1).click();
+
+    assert.deepEqual(options(), [["alex", "Alex", false], ["kyle", "kyle", true]], "oldest writer first; latest picked");
+    assert.equal(app.$(".line-thread textarea").placeholder, "Add your own note…");
+
+    pick("alex");
+    assert.deepEqual(threadNotes(), ["Simmer for 40 minutes, not 20"]);
+    assert.match(app.$(".margin-sig").textContent, /— Alex, Nov 10/);
+    assert.equal(app.$(".line-thread .note-actions"), null, "Alex's note isn't yours to edit");
+    assert.equal(app.document.activeElement, app.$("#margin-author"), "focus stays on the picker");
+    assert.ok(app.$(".line-thread"), "picking doesn't close the notes");
+  });
+
+  test("someone with several notes on one line has them all shown together", async () => {
+    const s = lineSeed();
+    s.notes.push({ note_id: "l5", recipe_id: "r1", section: "steps", line_index: "1", line_text: "Simmer.", author_name: "alex ", note_text: "Or 30 in a big pot", timestamp: "2026-11-14T12:00:00.000Z" });
+    app = await loadApp({ seed: s });
+    await app.go("#/recipe/r1");
+    line("steps", 1).click();
+
+    assert.deepEqual(options(), [["alex", "alex (2)", true], ["kyle", "kyle", false]]);
+    assert.deepEqual(threadNotes(), ["Simmer for 40 minutes, not 20", "Or 30 in a big pot"]);
+    assert.equal(line("steps", 1).querySelector(".line-count").textContent, "3");
+  });
+
+  test("after adding a note to a busy line, your own note is the one showing", async () => {
     app = await loadApp({ seed: lineSeed(), userName: "Mom" });
     await app.go("#/recipe/r1");
     line("steps", 1).click();
+    pick("alex");
     app.$("#line-note-text").value = "I use a lid";
     app.submit(app.$(".line-note-form"));
     await app.settle();
 
     assert.equal(line("steps", 1).querySelector(".line-count").textContent, "3");
-    assert.deepEqual(app.$$(".line-thread .note-author").map((a) => a.textContent), ["Alex", "kyle", "Mom"]);
-    assert.equal(app.$$(".line-thread .note-actions").length, 1, "only Mom's own note can be edited");
-    assert.equal(app.$(".line-thread textarea").placeholder, "Add another note…");
+    assert.deepEqual(options().map(([key, , selected]) => [key, selected]), [["alex", false], ["kyle", false], ["mom", true]]);
+    assert.deepEqual(threadNotes(), ["I use a lid"]);
+    assert.equal(app.$$(".line-thread .note-actions").length, 1);
+  });
+
+  test("reopening a line goes back to the latest writer", async () => {
+    app = await loadApp({ seed: lineSeed() });
+    await app.go("#/recipe/r1");
+    line("steps", 1).click();
+    pick("alex");
+    line("steps", 1).click();
+    line("steps", 1).click();
+    assert.deepEqual(threadNotes(), ["Agreed, and stir often"]);
   });
 
   test("editing and deleting your own note on a line", async () => {
@@ -460,20 +510,21 @@ describe("line notes", () => {
 
     const mine = () => app.$$(".line-thread .note").find((n) => n.textContent.includes("Agreed"));
     mine().querySelector('[data-action="edit"]').click();
-    assert.ok(app.$(".line-thread .note-edit-form"), "the edit box opens inside the card");
+    assert.ok(app.$(".line-thread .note-edit-form"), "the edit box opens in place");
     app.$("#note-edit-text").value = "Agreed, and stir every 5 minutes";
     app.submit(app.$(".line-thread .note-edit-form"));
     await app.settle();
-    assert.deepEqual(threadNotes(), ["Simmer for 40 minutes, not 20", "Agreed, and stir every 5 minutes"]);
+    assert.deepEqual(threadNotes(), ["Agreed, and stir every 5 minutes"]);
     assert.match(app.message(), /Note updated/);
 
     mine().querySelector('[data-action="delete"]').click();
     assert.match(mine().textContent, /Delete this note\?/);
     mine().querySelector('[data-action="confirm-delete"]').click();
     await app.settle();
-    assert.deepEqual(threadNotes(), ["Simmer for 40 minutes, not 20"]);
+    assert.deepEqual(threadNotes(), ["Simmer for 40 minutes, not 20"], "with yours gone, the remaining writer's note shows");
+    assert.equal(app.$("#margin-author"), null, "only one writer left, so no picker");
     assert.equal(line("steps", 1).querySelector(".line-count").textContent, "1");
-    assert.ok(app.$(".line-thread"), "the card stays open");
+    assert.ok(app.$(".line-thread"), "the notes stay open");
   });
 
   test("leaving the recipe closes the open notes", async () => {

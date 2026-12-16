@@ -55,6 +55,7 @@ and anything self-hosted (a server to run and update).
 
 ## Done
 
+- **2026-12-16:** line notes are handwritten in the margin (Caveat, pen ink), with a "Notes from" picker when several people wrote on a line (decision 0006).
 - **2026-12-15:** `npm run deploy:test` / `deploy:prod` deploy `Code.gs` with clasp instead of pasting it into the editor.
 - **2026-12-15:** notes on single ingredients and steps, shown like document comments (decision 0005). The bottom section is now "Comments".
 - **2026-12-12:** while data loads, the header robot switches to `chef-bot-thinking.svg`: whisk hand on hip, other hand on chin, and a spinning loading wheel on his display.

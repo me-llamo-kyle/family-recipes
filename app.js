@@ -25,6 +25,8 @@ const state = {
   confirmDeleteNoteId: null,
   // The ingredient or step whose notes are showing: { section, index }, or null.
   openLine: null,
+  // Whose notes show on the open line (lowercased name); null means whoever wrote last.
+  lineAuthor: null,
   // A message to show after the next navigation: { text, isError }.
   flash: null
 };
@@ -115,6 +117,15 @@ function formatDate(isoStr) {
   const d = new Date(isoStr);
   if (isNaN(d.getTime())) return isoStr;
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+// "Dec 3", or "Dec 3, 2025" if it's not from this year: for signing notes.
+function formatShortDate(isoStr) {
+  const d = new Date(isoStr);
+  if (!isoStr || isNaN(d.getTime())) return formatDate(isoStr);
+  const options = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
+  return d.toLocaleDateString(undefined, options);
 }
 
 function sameName(a, b) {
@@ -388,9 +399,6 @@ function renderList() {
 // --- One Recipe ---
 const LINE_SECTIONS = { ingredients: { ordered: false }, steps: { ordered: true } };
 
-// A small speech bubble, drawn in the text color, for the note markers next to lines.
-const BUBBLE_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H2.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z" fill="currentColor"/></svg>`;
-
 function notesFor(recipe) {
   return state.notes
     .filter((n) => String(n.recipe_id) === String(recipe.recipe_id))
@@ -435,8 +443,8 @@ function isOpenLine(section, index) {
   return state.openLine?.section === section && state.openLine.index === index;
 }
 
-// One ingredient or step: the text (highlighted if it has notes), a bubble marker with the
-// note count (or "+" on hover, to add one), and, if it's the open line, its notes card.
+// One ingredient or step: the text (underlined in pen if it has notes), a hand-circled note
+// count (or "+" on hover, to add one), and, if it's the open line, its notes.
 function lineItemRenderer(section, placed) {
   return (index, text) => {
     const notes = placed.get(index) || [];
@@ -449,25 +457,52 @@ function lineItemRenderer(section, placed) {
       attrs: ` class="${classes}" data-line-section="${section}" data-line-index="${index}"`,
       html:
         `<span class="line-text">${escapeHtml(text)}</span> ` +
-        `<button type="button" class="line-marker" aria-expanded="${open}" aria-label="${label}">${BUBBLE_ICON}${count}</button>` +
+        `<button type="button" class="line-marker" aria-expanded="${open}" aria-label="${label}">${count}</button>` +
         (open ? lineThreadHtml(name, notes) : "")
     };
   };
 }
 
+// Notes on one line, grouped by who wrote them, oldest writer first. Names match ignoring
+// capitalization; each group shows the spelling from that person's latest note.
+function notesByAuthor(notes) {
+  const groups = new Map();
+  notes.forEach((n) => {
+    const key = String(n.author_name).trim().toLowerCase();
+    if (!groups.has(key)) groups.set(key, { key, name: "", notes: [] });
+    groups.get(key).notes.push(n);
+    groups.get(key).name = String(n.author_name).trim();
+  });
+  return [...groups.values()];
+}
+
+// The open line's notes, written in the margin like notes in a cookbook. Only one person's notes
+// show at a time (whoever wrote last, unless someone else is picked), so a busy line stays tidy.
 function lineThreadHtml(name, notes) {
+  const authors = notesByAuthor(notes);
+  const latest = notes.length ? String(notes[notes.length - 1].author_name).trim().toLowerCase() : null;
+  const shown = authors.find((a) => a.key === state.lineAuthor) || authors.find((a) => a.key === latest);
+  const picker =
+    authors.length > 1
+      ? `<p class="margin-who">
+           <label for="margin-author">Notes from</label>
+           <select id="margin-author">
+             ${authors
+               .map((a) => `<option value="${escapeHtml(a.key)}"${a === shown ? " selected" : ""}>${escapeHtml(a.name)}${a.notes.length > 1 ? ` (${a.notes.length})` : ""}</option>`)
+               .join("")}
+           </select>
+         </p>`
+      : "";
   return `
     <div class="line-thread" role="group" aria-label="Notes on ${name}">
-      <div class="line-thread-head">
-        <span>Notes on ${name}</span>
-        <button type="button" class="link-button" data-action="close-line" aria-label="Close notes">×</button>
-      </div>
-      ${notes.length ? `<ul class="notes-list">${notes.map((n) => noteItemHtml(n, "note")).join("")}</ul>` : ""}
-      <form class="line-note-form stacked-form">
+      <button type="button" class="margin-close" data-action="close-line" aria-label="Close notes">×</button>
+      ${picker}
+      ${shown ? `<ul class="margin-notes">${shown.notes.map((n) => noteItemHtml(n, "note")).join("")}</ul>` : ""}
+      <form class="line-note-form">
         <label for="line-note-text" class="visually-hidden">Add a note to ${name}</label>
-        <textarea id="line-note-text" rows="2" required placeholder="${notes.length ? "Add another note…" : "Add a note…"}"></textarea>
+        <textarea id="line-note-text" rows="2" required placeholder="${notes.length ? "Add your own note…" : "Write a note…"}"></textarea>
         <div class="form-actions">
-          <button type="submit" class="button primary small">Add note</button>
+          <button type="submit" class="button small">Add note</button>
         </div>
       </form>
     </div>`;
@@ -560,12 +595,24 @@ function noteItemHtml(n, kind) {
     ? `<p class="note-anchor quiet small">Note on ${n.section === "steps" ? "a step" : "an ingredient"} that has since changed: “${escapeHtml(n.line_text)}”</p>`
     : "";
 
+  const actionsHtml = actions ? `<div class="note-actions">${actions}</div>` : "";
+
+  // Line notes are handwritten in the margin: the note first, then a signature.
+  if (kind === "note") {
+    return `
+      <li class="note margin-note" data-note-id="${escapeHtml(n.note_id)}" data-kind="note">
+        ${body}
+        <p class="margin-sig">— <span class="note-author">${escapeHtml(n.author_name)}</span>, ${escapeHtml(formatShortDate(n.timestamp))}</p>
+        ${actionsHtml}
+      </li>`;
+  }
+
   return `
     <li class="note" data-note-id="${escapeHtml(n.note_id)}" data-kind="${kind}">
       <p class="note-meta"><span class="note-author">${escapeHtml(n.author_name)}</span> <span class="quiet">· ${escapeHtml(formatDate(n.timestamp))}</span></p>
       ${anchor}
       ${body}
-      ${actions ? `<div class="note-actions">${actions}</div>` : ""}
+      ${actionsHtml}
     </li>`;
 }
 
@@ -602,6 +649,7 @@ function closeOpenLine() {
 function toggleLine(section, index) {
   const closing = isOpenLine(section, index);
   state.openLine = closing ? null : { section, index };
+  state.lineAuthor = null;
   state.editingNoteId = null;
   state.confirmDeleteNoteId = null;
   rerenderCurrentRecipe();
@@ -727,11 +775,22 @@ el.recipeArticle.addEventListener("submit", (e) => {
         line_text: lineItems(recipe[section], LINE_SECTIONS[section].ordered)[index]
       });
       state.notes.push(res.note);
+      state.lineAuthor = state.userName.trim().toLowerCase();
       rerenderCurrentRecipe();
     } catch (err) {
       showMessage(err.message, true);
     }
   });
+});
+
+// Picking someone in "Notes from" shows their notes on the open line.
+el.recipeArticle.addEventListener("change", (e) => {
+  if (e.target.id !== "margin-author") return;
+  state.lineAuthor = e.target.value;
+  state.editingNoteId = null;
+  state.confirmDeleteNoteId = null;
+  rerenderCurrentRecipe();
+  document.getElementById("margin-author")?.focus();
 });
 
 document.addEventListener("keydown", (e) => {
