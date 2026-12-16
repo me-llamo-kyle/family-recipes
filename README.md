@@ -55,13 +55,41 @@ Then open http://localhost:8000. A local preview always uses the **test backend*
 ## Backend
 
 The Apps Script code lives in [`Code.gs`](Code.gs). It's attached to the Google Sheet
-(**Extensions → Apps Script** in the sheet), and GitHub doesn't deploy it, so after changing it:
+(**Extensions → Apps Script** in the sheet), and GitHub doesn't deploy it. After changing it,
+deploy it with [clasp](https://github.com/google/clasp), Google's Apps Script command-line tool:
+
+```sh
+npm run deploy:test   # the test copy: check it with a local preview
+npm run deploy:prod   # the real one (asks first)
+```
+
+Each one runs the tests, uploads `Code.gs` and `appsscript.json` (nothing else; see `.claspignore`),
+and moves the existing web app deployment to a new version, so the URL in `app.js` stays the
+same. The deployment's description records the git commit, which you can see in
+**Deploy → Manage deployments**.
+
+If the update added Sheet columns, also run **setupSheets** once in each script (Apps Script editor →
+function picker → Run). It fills in any missing header cells and leaves everything else alone.
+
+### One-time clasp setup
+
+1. Turn on **Google Apps Script API** at <https://script.google.com/home/usersettings>, signed in as
+   the account that owns the Sheets.
+2. Run `npx clasp login` and sign in with that account. This saves a login token in
+   `~/.clasprc.json` in your home folder, outside the repo. It can change any of your Apps Script
+   projects, so keep it private.
+3. Put each script's ID in `.clasp-test.json` and `.clasp-prod.json`. Find it in the Apps Script
+   editor under **Project Settings → Script ID**. These IDs aren't secret: they're useless without
+   your Google login.
+4. Run `npm run deploy:test`. The first run also downloads the project's settings to
+   `appsscript.json`, so pushing never changes them; commit that file. The deployment ID is read
+   from the web app URLs in `app.js`, so there's nothing else to configure.
+
+### Deploying by hand (if clasp isn't set up)
 
 1. Paste the new `Code.gs` over the code in the Apps Script editor and save.
 2. Choose **Deploy → Manage deployments → ✏️ Edit**, set *Version* to **New version**, and deploy.
    The URL stays the same. (Do this for the test copy first, then the real one.)
-3. If the update added Sheet columns, run **setupSheets** once (function picker → Run). It fills in
-   any missing header cells and leaves everything else alone.
 
 **The password is not in the code.** It's stored in **Project Settings → Script Properties** as
 `ACCESS_KEY`. If that property is missing, the backend rejects every request. To change the password,

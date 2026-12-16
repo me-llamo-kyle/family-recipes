@@ -30,8 +30,32 @@ Unsorted, not agreed yet:
 - Upload your own photos. They'd need storage, e.g. Google Drive through Apps Script.
 - Side-by-side ingredients and steps on big screens.
 
+## Possible backend upgrades
+
+Google Sheets + Apps Script (decision 0001) is fine for now. These are the options worth a look if
+it stops being fine, e.g. if requests (about 1–2 s each) feel too slow, or managing the Sheet gets
+awkward. Noted 2026-12-15; check current pricing and limits before switching.
+
+- **Cloudflare Workers + D1 (SQLite): the most likely next step.** A Worker is a small JS file
+  much like `Code.gs`: the password check (as a Worker secret) and the recipe-import fetch move
+  over almost unchanged. Deploys are one `npx wrangler deploy`, responses take tens of milliseconds,
+  and the free tier doesn't sleep. If the Worker keeps the same JSON requests and responses,
+  `app.js` only needs a new URL. The work is in swapping Sheet reads and writes for SQL and moving
+  the data over (Sheet → CSV → D1). **Cost:** no spreadsheet to edit or back up by hand; fixes go
+  through Cloudflare's dashboard or SQL, and adding columns means a schema migration.
+- **Supabase (hosted Postgres).** The site could talk to the database directly, using one shared
+  "family" login with row-level security, so there's almost no backend code, and its table editor
+  feels spreadsheet-like. **Catches:** free projects pause after about a week without use (a recipe
+  site could easily go quiet that long), and recipe import would still need a separate Edge
+  Function, because browsers can't fetch other sites.
+
+Not worth it here: Firebase (server functions, needed for import, require the pay-as-you-go plan),
+Airtable (its API key can't be in the browser, so it still needs something like a Worker in front),
+and anything self-hosted (a server to run and update).
+
 ## Done
 
+- **2026-12-15:** `npm run deploy:test` / `deploy:prod` deploy `Code.gs` with clasp instead of pasting it into the editor.
 - **2026-12-15:** notes on single ingredients and steps, shown like document comments (decision 0005). The bottom section is now "Comments".
 - **2026-12-12:** while data loads, the header robot switches to `chef-bot-thinking.svg`: whisk hand on hip, other hand on chin, and a spinning loading wheel on his display.
 - **2026-12-11:** red site title; hand-drawn chef robot logo (`chef-bot.svg`), also used as the browser tab icon. Hovering the title swaps in `chef-bot-happy.svg` (waving, heart eyes).

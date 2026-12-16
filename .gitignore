@@ -1,2 +1,4 @@
 node_modules/
 .DS_Store
+# clasp keeps your Google login in ~/.clasprc.json; never commit one if it lands here.
+.clasprc.json

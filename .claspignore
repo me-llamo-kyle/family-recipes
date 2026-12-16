@@ -1,0 +1,5 @@
+# clasp uploads every .js/.gs/.html file it finds by default, which here would include the site
+# (app.js, index.html) and the tests. Ignore everything, then allow only the backend.
+**/**
+!Code.gs
+!appsscript.json
