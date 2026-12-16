@@ -7,6 +7,7 @@ needs a GitHub account.
 
 - Why it's built this way: [`docs/decisions/`](docs/decisions/README.md)
 - What's next: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- Working on it with an AI coding agent: [`AGENTS.md`](AGENTS.md)
 
 ## First-time setup
 
