@@ -17,6 +17,7 @@ const RECIPE_COLUMNS = [
 ];
 // A note with a blank section is a comment on the whole recipe. A note with section "ingredients"
 // or "steps" is attached to one line, remembered by position and text (see docs/decisions/0005).
+// Each person has at most one note per line (docs/decisions/0009).
 const NOTE_COLUMNS = ["note_id", "recipe_id", "timestamp", "author_name", "note_text", "section", "line_index", "line_text"];
 const NOTE_SECTIONS = ["", "ingredients", "steps"];
 
@@ -38,6 +39,52 @@ function setupSheets() {
     });
     sheet.setFrozenRows(1);
   });
+}
+
+// Run this once from the Apps Script editor (choose removeOlderLineNotes, then Run) after updating
+// to one note per person per line. Where someone wrote several notes on the same line, it keeps
+// their latest and moves the older ones to a "Removed notes" tab, so nothing is lost. The
+// Execution log lists what moved. Running it again does nothing.
+function removeOlderLineNotes() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = ss.getSheetByName("Notes");
+    const rows = sheet.getDataRange().getValues();
+    const older = [];
+    for (let i = 1; i < rows.length; i++) {
+      const note = rowToObject(rows[i], NOTE_COLUMNS);
+      if (!note.section) continue;
+      for (let j = 1; j < rows.length; j++) {
+        if (j === i) continue;
+        const other = rowToObject(rows[j], NOTE_COLUMNS);
+        // A later note from the same person on the same line (or a tie that comes after it).
+        if (sameLineAndAuthor(other, note) && (other.timestamp > note.timestamp || (other.timestamp === note.timestamp && j > i))) {
+          older.push(i);
+          break;
+        }
+      }
+    }
+    if (!older.length) {
+      Logger.log("Nothing to remove: everyone has at most one note per line.");
+      return;
+    }
+
+    const removed = ss.getSheetByName("Removed notes") || ss.insertSheet("Removed notes");
+    if (!removed.getLastRow()) writeRow(removed, 1, NOTE_COLUMNS);
+    older.forEach(function (i) {
+      appendTextRow(removed, NOTE_COLUMNS.map(function (c, k) { return cellText(rows[i][k]); }));
+      Logger.log("Moved " + rows[i][3] + "'s older note on \"" + rows[i][7] + "\": " + rows[i][4]);
+    });
+    // Bottom row first, so the row numbers above stay put.
+    older.slice().reverse().forEach(function (i) {
+      sheet.deleteRow(i + 1);
+    });
+    Logger.log("Moved " + older.length + " older note(s) to the Removed notes tab.");
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function cellText(value) {
@@ -65,6 +112,20 @@ function appendTextRow(sheet, values) {
 
 function sameName(a, b) {
   return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+}
+
+// Line text compared the way the site matches notes to lines: ignoring case and extra spaces.
+function comparableLine(text) {
+  return String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// True if two notes are the same person's notes on the same line of the same recipe.
+function sameLineAndAuthor(a, b) {
+  return Boolean(a.section) &&
+    String(a.recipe_id) === String(b.recipe_id) &&
+    a.section === b.section &&
+    comparableLine(a.line_text) === comparableLine(b.line_text) &&
+    sameName(a.author_name, b.author_name);
 }
 
 function isWebUrl(value) {
@@ -114,6 +175,18 @@ function readNotes(ss) {
     notes.push(rowToObject(rows[i], NOTE_COLUMNS));
   }
   return notes;
+}
+
+// The person's latest note on the same line as `note`, with its 1-based sheet row, or null.
+function findLatestLineNote(sheet, note) {
+  const rows = sheet.getDataRange().getValues();
+  let latest = null;
+  for (let i = 1; i < rows.length; i++) {
+    const other = rowToObject(rows[i], NOTE_COLUMNS);
+    if (!sameLineAndAuthor(other, note)) continue;
+    if (!latest || other.timestamp >= latest.note.timestamp) latest = { rowNumber: i + 1, note: other };
+  }
+  return latest;
 }
 
 // Returns the 1-based sheet row whose first column is `id`, or -1.
@@ -228,7 +301,17 @@ function doPost(e) {
           return jsonResponse({ ok: false, error: "Recipe not found. It may have been deleted." });
         }
 
-        appendTextRow(ss.getSheetByName("Notes"), NOTE_COLUMNS.map(function (c) { return note[c]; }));
+        // One note per person per line: if they already wrote on this line (say, from another
+        // device), the new note replaces their latest one there, keeping its ID.
+        const sheet = ss.getSheetByName("Notes");
+        const existing = note.section ? findLatestLineNote(sheet, note) : null;
+        if (existing) {
+          note.note_id = existing.note.note_id;
+          writeRow(sheet, existing.rowNumber, NOTE_COLUMNS.map(function (c) { return note[c]; }));
+          return jsonResponse({ ok: true, note: note });
+        }
+
+        appendTextRow(sheet, NOTE_COLUMNS.map(function (c) { return note[c]; }));
         return jsonResponse({ ok: true, note: note });
       }
 
@@ -255,6 +338,8 @@ function doPost(e) {
           return jsonResponse({ ok: false, error: "A note can't be empty." });
         }
         note.note_text = note_text;
+        // Rewriting your note on a line makes it the latest one there; comments keep their date.
+        if (note.section) note.timestamp = new Date().toISOString();
         writeRow(sheet, found.rowNumber, NOTE_COLUMNS.map(function (c) { return note[c]; }));
         return jsonResponse({ ok: true, note: note });
       }

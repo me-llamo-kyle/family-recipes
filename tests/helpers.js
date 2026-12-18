@@ -23,6 +23,8 @@ function sameName(a, b) {
 
 // Minimal stand-in for the Apps Script API. Mirrors the request/response shapes app.js expects.
 // `imports` maps a URL to what importRecipe returns ({ recipe, complete } or { error }).
+const comparableLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
 function createFakeBackend(seed = {}, imports = {}) {
   const db = { recipes: [], notes: [], ...structuredClone(seed) };
   let nextId = 1;
@@ -49,11 +51,21 @@ function createFakeBackend(seed = {}, imports = {}) {
       return structuredClone(result);
     },
 
+    // Like Code.gs: a second note from the same person on the same line replaces their latest one.
     addNote: (b) => {
       const note = {
         note_id: id("n"), recipe_id: b.recipe_id, author_name: b.author_name, note_text: b.note_text, timestamp: new Date().toISOString(),
         section: b.section || "", line_index: b.section ? String(b.line_index) : "", line_text: b.section ? b.line_text : ""
       };
+      const existing = db.notes
+        .filter((n) => note.section && n.recipe_id === note.recipe_id && n.section === note.section &&
+          comparableLine(n.line_text) === comparableLine(note.line_text) && sameName(n.author_name, note.author_name))
+        .sort((x, y) => String(x.timestamp).localeCompare(String(y.timestamp)))
+        .pop();
+      if (existing) {
+        Object.assign(existing, note, { note_id: existing.note_id });
+        return { note: structuredClone(existing) };
+      }
       db.notes.push(note);
       return { note: structuredClone(note) };
     },
@@ -62,6 +74,7 @@ function createFakeBackend(seed = {}, imports = {}) {
       const note = db.notes.find((n) => n.note_id === b.note_id);
       if (!sameName(note.author_name, b.author_name)) return { ok: false, error: "You can only change your own notes." };
       note.note_text = b.note_text;
+      if (note.section) note.timestamp = new Date().toISOString();
       return { note: structuredClone(note) };
     },
 

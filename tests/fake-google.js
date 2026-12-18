@@ -1,5 +1,5 @@
 // Runs Code.gs in Node with minimal stand-ins for the Apps Script services it uses
-// (SpreadsheetApp, ContentService, LockService, PropertiesService, Utilities, UrlFetchApp).
+// (SpreadsheetApp, ContentService, LockService, PropertiesService, Utilities, Logger, UrlFetchApp).
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -65,6 +65,7 @@ function createSheet(rows) {
 function loadBackend({ sheets, properties = {}, pages = {} }) {
   const sheetObjs = Object.fromEntries(Object.entries(sheets).map(([name, rows]) => [name, createSheet(rows)]));
   const fetched = [];
+  const logs = [];
 
   const context = {
     SpreadsheetApp: {
@@ -80,6 +81,7 @@ function loadBackend({ sheets, properties = {}, pages = {} }) {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => properties[k] ?? null }) },
     Utilities: { getUuid: () => crypto.randomUUID() },
+    Logger: { log: (message) => logs.push(String(message)) },
     UrlFetchApp: {
       fetch: (url, options) => {
         fetched.push({ url, options });
@@ -95,6 +97,8 @@ function loadBackend({ sheets, properties = {}, pages = {} }) {
   return {
     sheets: sheetObjs,
     fetched,
+    // What Code.gs wrote with Logger.log.
+    logs,
     // Top-level functions from Code.gs, e.g. parseRecipePage, for testing them directly.
     fn: context,
     post(payload) {

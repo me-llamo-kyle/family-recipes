@@ -72,6 +72,11 @@ same. The deployment's description records the git commit, which you can see in
 If the update added Sheet columns, also run **setupSheets** once in each script (Apps Script editor →
 function picker → Run). It fills in any missing header cells and leaves everything else alone.
 
+**Updating to one note per person per line** (decision 0009): after deploying, run
+**removeOlderLineNotes** once in each script the same way. Where someone has several notes on one
+line, it keeps their latest and moves the rest to a **Removed notes** tab (delete the tab once
+you've looked it over). The **Execution log** that opens under the code lists what moved.
+
 ### One-time clasp setup
 
 1. Turn on **Google Apps Script API** at <https://script.google.com/home/usersettings>, signed in as
@@ -112,7 +117,8 @@ section heading. See [decision 0004](docs/decisions/0004-recipe-text-format.md).
 The Notes tab holds both kinds of note. With `section` blank, it's a **comment** on the whole recipe.
 With `section` set to `ingredients` or `steps`, it's a **note on one line**: `line_index` is that line's
 position (counting from 0, headings not counted) and `line_text` is what the line said. See
-[decision 0005](docs/decisions/0005-notes-on-lines.md).
+[decision 0005](docs/decisions/0005-notes-on-lines.md). Each person has at most one note per line:
+writing on the same line again replaces it ([decision 0009](docs/decisions/0009-one-note-per-person-per-line.md)).
 
 You can fix anything directly in the Sheet. To delete a recipe, delete its row (and its notes'
 rows, if you want them gone too).

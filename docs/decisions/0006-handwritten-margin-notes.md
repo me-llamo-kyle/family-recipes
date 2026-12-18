@@ -1,6 +1,8 @@
 # 0006. Line notes look handwritten in the margin
 
 - **Status:** Accepted. Replaces the "How it looks" part of 0005; how notes attach to lines is unchanged.
+  Changed by [0007](0007-one-note-per-line-always-showing.md): notes now always show, one per line, without the
+  count, dropdown or buttons; other writers are listed after the signature instead. The handwriting here still applies.
 - **Date:** 2026-12-16
 
 ## Context

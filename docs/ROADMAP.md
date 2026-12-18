@@ -55,6 +55,11 @@ and anything self-hosted (a server to run and update).
 
 ## Done
 
+- **2026-12-18:** one note per person per line: writing on a line again replaces your note there, rewriting a note dates it now, and `removeOlderLineNotes` tidies up older notes already in the Sheet (decision 0009).
+- **2026-12-18:** the header (and the test banner) stays at the top of the window while scrolling. "Add a recipe" moved from the header to the recipe list, so on phones the header is one row (your name and Sign out beside the title).
+- **2026-12-18:** on wide windows, line notes alternate between the left and right margins (decision 0008).
+- **2026-12-18:** redrawing a recipe keeps its photo, and photo links that fail to load stay hidden, so the page doesn't jump when you pick whose note shows.
+- **2026-12-18:** line notes always show, like ink in the margin: one note per line, with the other writers listed in pencil after the signature ("also Alex, Sam"); tap a name to see theirs. No count, dropdown or buttons. Tap a line to write, change or erase your note (decision 0007).
 - **2026-12-16:** line notes are handwritten in the margin (Caveat, pen ink), with a "Notes from" picker when several people wrote on a line (decision 0006).
 - **2026-12-15:** `npm run deploy:test` / `deploy:prod` deploy `Code.gs` with clasp instead of pasting it into the editor.
 - **2026-12-15:** notes on single ingredients and steps, shown like document comments (decision 0005). The bottom section is now "Comments".

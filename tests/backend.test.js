@@ -184,6 +184,38 @@ describe("notes", () => {
     assert.deepEqual(b.sheets.Notes.rows.at(-1).slice(4), ["b", "steps", "1", "Bake."]);
   });
 
+  test("a second note from the same person on the same line replaces the first", () => {
+    const b = backend();
+    const add = (author_name, note_text, line_text, extra = {}) =>
+      b.post({ action: "addNote", key: KEY, recipe_id: "r1", author_name, note_text, section: "steps", line_index: 1, line_text, ...extra });
+    const first = add("Kyle", "a", "Bake.").note;
+    const rows = b.sheets.Notes.rows.length;
+
+    const second = add(" kyle ", "b", "  bake. ", { line_index: 3 }).note;
+    assert.equal(second.note_id, first.note_id, "same note, rewritten");
+    assert.deepEqual([second.note_text, second.line_index, second.line_text], ["b", "3", "bake."]);
+    assert.ok(second.timestamp >= first.timestamp);
+    assert.equal(b.sheets.Notes.rows.length, rows, "no new row");
+    assert.deepEqual(b.sheets.Notes.rows.at(-1).slice(3), ["kyle", "b", "steps", "3", "bake."]);
+    assert.ok(b.sheets.Notes.textRows.has(rows), "still stored as plain text");
+
+    add("Mom", "c", "Bake.");
+    add("Kyle", "d", "Mash.");
+    add("Kyle", "e", "Bake.", { section: "ingredients" });
+    b.post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "comment 1" });
+    b.post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "comment 2" });
+    assert.equal(b.sheets.Notes.rows.length, rows + 5, "other people, other lines, other sections and comments are all new notes");
+  });
+
+  test("rewriting a line note dates it now; a comment keeps its date", () => {
+    const b = backend();
+    b.sheets.Notes.rows.push(["l1", "r1", "2026-11-03T12:00:00.000Z", "Alex", "Ripe ones", "ingredients", "0", "3 bananas"]);
+    const line = b.post({ action: "editNote", key: KEY, note_id: "l1", author_name: "Alex", note_text: "Very ripe ones" }).note;
+    assert.ok(line.timestamp > "2026-11-03T12:00:00.000Z");
+    const comment = b.post({ action: "editNote", key: KEY, note_id: "n1", author_name: "Alex", note_text: "Add pecans" }).note;
+    assert.equal(comment.timestamp, "2026-11-02T00:00:00.000Z");
+  });
+
   test("addNote rejects empty notes and unknown recipes", () => {
     assert.equal(backend().post({ action: "addNote", key: KEY, recipe_id: "r1", author_name: "Kyle", note_text: "  " }).ok, false);
     assert.match(backend().post({ action: "addNote", key: KEY, recipe_id: "zz", author_name: "Kyle", note_text: "hi" }).error, /not found/);
@@ -211,6 +243,43 @@ describe("notes", () => {
 
     assert.equal(b.post({ action: "deleteNote", key: KEY, note_id: "n1", author_name: "Alex" }).ok, true);
     assert.equal(b.sheets.Notes.rows.length, 1);
+  });
+});
+
+describe("removeOlderLineNotes", () => {
+  const note = (id, day, author, text, section = "steps", line = "Bake.") =>
+    [id, "r1", `2026-11-${day}T12:00:00.000Z`, author, text, section, "1", line];
+
+  test("keeps each person's latest note per line and moves the older ones to a Removed notes tab", () => {
+    const s = sheets();
+    s.Notes.push(
+      note("a", "05", "Kyle", "first"),
+      note("b", "07", "kyle ", "latest"),
+      note("c", "06", "Kyle", "middle", "steps", " bake. "),
+      note("d", "04", "Mom", "Mom's only note"),
+      note("e", "03", "Kyle", "other line", "steps", "Mash."),
+      note("f", "03", "Kyle", "other section", "ingredients"),
+      ["g", "r1", "2026-11-08T12:00:00.000Z", "Alex", "a second comment"]
+    );
+    const b = loadBackend({ sheets: s });
+    b.fn.removeOlderLineNotes();
+
+    assert.deepEqual(b.sheets.Notes.rows.slice(1).map((r) => r[0]), ["n1", "b", "d", "e", "f", "g"]);
+    assert.deepEqual(b.sheets["Removed notes"].rows, [NOTE_HEADER, note("a", "05", "Kyle", "first"), note("c", "06", "Kyle", "middle", "steps", " bake. ")]);
+    assert.ok(b.sheets["Removed notes"].textRows.has(2), "copied as plain text");
+    assert.match(b.logs.join("\n"), /Moved 2 older note/);
+
+    b.fn.removeOlderLineNotes();
+    assert.equal(b.sheets["Removed notes"].rows.length, 3, "running it again moves nothing");
+    assert.match(b.logs.at(-1), /Nothing to remove/);
+  });
+
+  test("two notes with the same time keep the one further down", () => {
+    const s = sheets();
+    s.Notes.push(note("a", "05", "Kyle", "one"), note("b", "05", "Kyle", "two"));
+    const b = loadBackend({ sheets: s });
+    b.fn.removeOlderLineNotes();
+    assert.deepEqual(b.sheets.Notes.rows.slice(1).map((r) => r[0]), ["n1", "b"]);
   });
 });
 

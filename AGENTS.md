@@ -41,8 +41,11 @@ npm run deploy:prod            # same for the real one; asks for confirmation
   update `Code.gs`, the fake backend in `tests/helpers.js` (same response shape) and the tests on
   both sides.
 - **Record real decisions as a new ADR** in `docs/decisions/` (copy `template.md`, next number, add it
-  to the index). Don't rewrite an accepted record: write a new one and mark the old one as changed
-  or superseded. Small UI tweaks don't need one.
+  to the index). Small UI tweaks don't need one. A new record starts as **Proposed**; while the work
+  is uncommitted, revise it freely as the feature changes rather than stacking up new records.
+  Mark it **Accepted** in the commit that ships the work. If you find a Proposed record whose work
+  is already committed, ask Kyle before changing it. Don't rewrite an Accepted record: write a new
+  one and mark the old one as changed or superseded.
 - **Update `docs/ROADMAP.md`:** add finished work to "Done" (newest first, with the date) and move
   items out of "Next up" when built.
 - **When Sheet columns change:** add them at the end only (the code reads by position; old rows must
