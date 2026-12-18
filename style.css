@@ -1,5 +1,5 @@
 /* Typography follows Butterick's Practical Typography: 18-20px body text, ~1.4 line spacing,
-   and lines of roughly 45-90 characters. See docs/decisions/0003-typography-and-look.md. */
+   and lines of roughly 45-90 characters. See docs/decisions/0003-typography-and-look.org. */
 
 :root {
   --paper: #fbf8f1;

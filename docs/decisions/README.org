@@ -1,0 +1,36 @@
+* Decision records
+
+Each file here records one significant decision about how the recipe book is built: what we
+decided, why, and what it costs us. These are "Architecture Decision Records" (ADRs), using the
+short format from [[https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions][Michael Nygard]].
+
+They exist so that months from now, "why on earth is it built like this?" has an answer, including
+the options that were considered and turned down.
+
+** How to use them
+
+- *One decision per file*, numbered in order: ~0005-short-title.org~. Copy [[file:template.org][~template.org~]].
+- *Write one when a choice is hard to reverse or worth explaining*: a new backend, a data format,
+  a dependency, a change in who can do what. Small UI tweaks don't need one.
+- *Proposed while in progress.* A new record starts as ~Proposed~. Until the work is committed,
+  revise it as the feature changes; there's no history worth keeping yet. Mark it ~Accepted~ in the
+  commit that ships the work.
+- *Don't rewrite history.* Once a record is ~Accepted~, leave it be. If the decision changes, write a
+  new record and mark the old one ~Superseded by 00NN~ (or changed by it). The old reasoning stays
+  readable.
+- *Ideas and plans* go in [[file:../ROADMAP.org][~../ROADMAP.org~]], not here. When an idea gets built and
+  involved a real choice, that choice gets a record.
+
+** Index
+
+| #    | Decision | Status |
+|------+----------+--------|
+| [[file:0001-static-site-with-google-sheets-backend.org][0001]] | Static site on GitHub Pages with a Google Sheets backend | Accepted |
+| [[file:0002-import-recipes-in-apps-script.org][0002]] | Import recipes from links in Apps Script, using schema.org data | Accepted |
+| [[file:0003-typography-and-look.org][0003]] | Typography and look | Accepted |
+| [[file:0004-recipe-text-format.org][0004]] | Store ingredients and steps as plain lines of text | Accepted |
+| [[file:0005-notes-on-lines.org][0005]] | Notes on single ingredients and steps | Accepted (look changed by 0006) |
+| [[file:0006-handwritten-margin-notes.org][0006]] | Line notes look handwritten in the margin | Accepted (changed by 0007) |
+| [[file:0007-one-note-per-line-always-showing.org][0007]] | One note per line, always showing, like ink in the margin | Accepted (changed by 0008, 0009) |
+| [[file:0008-notes-alternate-margins.org][0008]] | Line notes alternate between the left and right margins | Accepted |
+| [[file:0009-one-note-per-person-per-line.org][0009]] | One note per person per line | Accepted |
