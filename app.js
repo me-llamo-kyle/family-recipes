@@ -23,10 +23,11 @@ const state = {
   search: "",
   editingNoteId: null,
   confirmDeleteNoteId: null,
-  // The ingredient or step whose notes are showing: { section, index }, or null.
+  // The ingredient or step someone is writing a note on: { section, index }, or null.
   openLine: null,
-  // Whose notes show on the open line (lowercased name); null means whoever wrote last.
-  lineAuthor: null,
+  // Whose note shows on a line, if someone other than the latest writer was picked:
+  // { "steps:1": "mom" } (lowercased names).
+  lineAuthors: {},
   // A message to show after the next navigation: { text, isError }.
   flash: null
 };
@@ -294,6 +295,7 @@ function enterRoute() {
   state.editingNoteId = null;
   state.confirmDeleteNoteId = null;
   state.openLine = null;
+  state.lineAuthors = {};
 
   if (state.flash) {
     showMessage(state.flash.text, state.flash.isError);
@@ -443,69 +445,90 @@ function isOpenLine(section, index) {
   return state.openLine?.section === section && state.openLine.index === index;
 }
 
-// One ingredient or step: the text (underlined in pen if it has notes), a hand-circled note
-// count (or "+" on hover, to add one), and, if it's the open line, its notes.
+const authorKey = (name) => String(name ?? "").trim().toLowerCase();
+const lineKey = (section, index) => `${section}:${index}`;
+
+// Each person's latest note on a line, most recent first. Names match ignoring capitalization.
+function latestByAuthor(notes) {
+  const latest = new Map();
+  [...notes].reverse().forEach((n) => {
+    if (!latest.has(authorKey(n.author_name))) latest.set(authorKey(n.author_name), n);
+  });
+  return [...latest].map(([key, note]) => ({ key, note }));
+}
+
+// One ingredient or step: the text (underlined in pen if someone wrote about it) and one note on
+// it, written in the margin: the latest, unless another writer was picked. The hidden button lets
+// keyboard users write on the line too.
 function lineItemRenderer(section, placed) {
   return (index, text) => {
-    const notes = placed.get(index) || [];
-    const open = isOpenLine(section, index);
+    const writers = latestByAuthor(placed.get(index) || []);
+    const shown = writers.find((w) => w.key === state.lineAuthors[lineKey(section, index)]) || writers[0];
+    const mine = writers.find((w) => w.key === authorKey(state.userName))?.note || null;
+    const writing = isOpenLine(section, index);
     const name = lineName(section, index);
-    const classes = ["line", notes.length ? "has-notes" : "", open ? "is-open" : ""].filter(Boolean).join(" ");
-    const label = notes.length ? `${notes.length} ${notes.length === 1 ? "note" : "notes"} on ${name}` : `Add a note to ${name}`;
-    const count = notes.length ? `<span class="line-count">${notes.length}</span>` : `<span class="line-add">+</span>`;
+    const classes = ["line", shown ? "has-notes" : "", writing ? "is-open" : ""].filter(Boolean).join(" ");
+    const label = mine ? `Change your note on ${name}` : `Write a note on ${name}`;
+    const others = writers.filter((w) => w !== shown);
+    const margin = writing ? marginFormHtml(name, mine) : shown ? marginNoteHtml(shown.note, others) : "";
     return {
       attrs: ` class="${classes}" data-line-section="${section}" data-line-index="${index}"`,
       html:
         `<span class="line-text">${escapeHtml(text)}</span> ` +
-        `<button type="button" class="line-marker" aria-expanded="${open}" aria-label="${label}">${count}</button>` +
-        (open ? lineThreadHtml(name, notes) : "")
+        `<button type="button" class="line-marker" aria-expanded="${writing}" aria-label="${label}">✎</button>` +
+        margin
     };
   };
 }
 
-// Notes on one line, grouped by who wrote them, oldest writer first. Names match ignoring
-// capitalization; each group shows the spelling from that person's latest note.
-function notesByAuthor(notes) {
-  const groups = new Map();
-  notes.forEach((n) => {
-    const key = String(n.author_name).trim().toLowerCase();
-    if (!groups.has(key)) groups.set(key, { key, name: "", notes: [] });
-    groups.get(key).notes.push(n);
-    groups.get(key).name = String(n.author_name).trim();
-  });
-  return [...groups.values()];
+// One note shows per line, signed like a note in a family cookbook. Anyone else who wrote on the
+// line is listed after the signature in pencil ("also Alex, Sam"); tapping a name shows their
+// latest note instead (decision 0007).
+function marginNoteHtml(n, others) {
+  const names = others
+    .map((w) => `<button type="button" class="margin-name" data-action="show-author" data-author="${escapeHtml(w.key)}" aria-label="Show ${escapeHtml(w.note.author_name.trim())}’s note">${escapeHtml(w.note.author_name.trim())}</button>`)
+    .join(", ");
+  return `
+    <div class="margin-note">
+      <p class="note-text">${escapeHtml(n.note_text)}</p>
+      <p class="margin-sig">— <span class="note-author">${escapeHtml(n.author_name)}</span>, ${escapeHtml(formatShortDate(n.timestamp))}</p>
+      ${names ? `<p class="margin-others">also ${names}</p>` : ""}
+    </div>`;
 }
 
-// The open line's notes, written in the margin like notes in a cookbook. Only one person's notes
-// show at a time (whoever wrote last, unless someone else is picked), so a busy line stays tidy.
-function lineThreadHtml(name, notes) {
-  const authors = notesByAuthor(notes);
-  const latest = notes.length ? String(notes[notes.length - 1].author_name).trim().toLowerCase() : null;
-  const shown = authors.find((a) => a.key === state.lineAuthor) || authors.find((a) => a.key === latest);
-  const picker =
-    authors.length > 1
-      ? `<p class="margin-who">
-           <label for="margin-author">Notes from</label>
-           <select id="margin-author">
-             ${authors
-               .map((a) => `<option value="${escapeHtml(a.key)}"${a === shown ? " selected" : ""}>${escapeHtml(a.name)}${a.notes.length > 1 ? ` (${a.notes.length})` : ""}</option>`)
-               .join("")}
-           </select>
-         </p>`
-      : "";
+// Writing on a line: the note's place turns into a spot to write, already signed. If you've
+// written on this line before, you change your note; otherwise you start one. Either way, yours
+// is the one showing afterwards. The few controls only show here.
+function marginFormHtml(name, mine) {
+  const erasing = mine && state.confirmDeleteNoteId === mine.note_id;
+  const controls = erasing
+    ? `<span>Erase your note?</span>
+       <button type="button" class="link-button danger" data-action="confirm-erase">Erase</button>
+       <button type="button" class="link-button" data-action="cancel-erase">Keep</button>`
+    : `<button type="submit" class="link-button">Save</button>
+       <button type="button" class="link-button" data-action="close-line">Cancel</button>
+       ${mine ? `<button type="button" class="link-button" data-action="erase">Erase</button>` : ""}`;
   return `
-    <div class="line-thread" role="group" aria-label="Notes on ${name}">
-      <button type="button" class="margin-close" data-action="close-line" aria-label="Close notes">×</button>
-      ${picker}
-      ${shown ? `<ul class="margin-notes">${shown.notes.map((n) => noteItemHtml(n, "note")).join("")}</ul>` : ""}
-      <form class="line-note-form">
-        <label for="line-note-text" class="visually-hidden">Add a note to ${name}</label>
-        <textarea id="line-note-text" rows="2" required placeholder="${notes.length ? "Add your own note…" : "Write a note…"}"></textarea>
-        <div class="form-actions">
-          <button type="submit" class="button small">Add note</button>
-        </div>
-      </form>
-    </div>`;
+    <form class="margin-note margin-form"${mine ? ` data-note-id="${escapeHtml(mine.note_id)}"` : ""}>
+      <label for="line-note-text" class="visually-hidden">${mine ? "Your note" : "Write a note"} on ${name}</label>
+      <textarea id="line-note-text" rows="1" required placeholder="Write here…">${mine ? escapeHtml(mine.note_text) : ""}</textarea>
+      <p class="margin-sig">— ${escapeHtml(state.userName)}</p>
+      <p class="margin-controls">${controls}</p>
+    </form>`;
+}
+
+// On wide windows the notes sit beside their lines in the margin (see style.css). Where lines with
+// notes are close together, a note moves down just enough not to run into the one above it.
+function spaceMarginNotes() {
+  let above = -Infinity;
+  el.recipeArticle.querySelectorAll(".margin-note").forEach((note) => {
+    note.style.marginTop = "";
+    if (getComputedStyle(note).position !== "absolute") return;
+    const { top, bottom } = note.getBoundingClientRect();
+    const shift = Math.max(0, above + 6 - top);
+    if (shift) note.style.marginTop = `${shift}px`;
+    above = bottom + shift;
+  });
 }
 
 function renderRecipe(recipe) {
@@ -554,13 +577,15 @@ function renderRecipe(recipe) {
 
   // Some sites block their photos from being shown elsewhere; hide broken images.
   el.recipeArticle.querySelector(".recipe-photo")?.addEventListener("error", (e) => e.target.remove());
+  spaceMarginNotes();
 
   renderComments(notes.filter((n) => !n.section).concat(detached));
 }
 
 // --- Comments & Notes ---
 // Both are stored as notes (decision 0005). Comments are about the whole recipe and are listed at
-// the bottom; notes are attached to one ingredient or step. `kind` is "comment" or "note".
+// the bottom, along with notes whose line has since changed (`kind` "comment"). Notes on a line
+// are written in the margin (see lineItemRenderer).
 function noteItemHtml(n, kind) {
   const mine = sameName(n.author_name, state.userName);
   const editing = mine && state.editingNoteId === n.note_id;
@@ -597,16 +622,6 @@ function noteItemHtml(n, kind) {
 
   const actionsHtml = actions ? `<div class="note-actions">${actions}</div>` : "";
 
-  // Line notes are handwritten in the margin: the note first, then a signature.
-  if (kind === "note") {
-    return `
-      <li class="note margin-note" data-note-id="${escapeHtml(n.note_id)}" data-kind="note">
-        ${body}
-        <p class="margin-sig">— <span class="note-author">${escapeHtml(n.author_name)}</span>, ${escapeHtml(formatShortDate(n.timestamp))}</p>
-        ${actionsHtml}
-      </li>`;
-  }
-
   return `
     <li class="note" data-note-id="${escapeHtml(n.note_id)}" data-kind="${kind}">
       <p class="note-meta"><span class="note-author">${escapeHtml(n.author_name)}</span> <span class="quiet">· ${escapeHtml(formatDate(n.timestamp))}</span></p>
@@ -634,39 +649,30 @@ function lineElement(section, index) {
   return el.recipeArticle.querySelector(`[data-line-section="${section}"][data-line-index="${index}"]`);
 }
 
-function openLineElement() {
-  return state.openLine ? lineElement(state.openLine.section, state.openLine.index) : null;
-}
-
-// Closes the notes card and puts keyboard focus back on that line's marker.
+// Stops writing on a line and puts keyboard focus back on that line's (hidden) button.
 function closeOpenLine() {
   if (!state.openLine) return;
   const { section, index } = state.openLine;
-  toggleLine(section, index);
+  state.openLine = null;
+  state.confirmDeleteNoteId = null;
+  rerenderCurrentRecipe();
   lineElement(section, index)?.querySelector(".line-marker")?.focus();
 }
 
-function toggleLine(section, index) {
-  const closing = isOpenLine(section, index);
-  state.openLine = closing ? null : { section, index };
-  state.lineAuthor = null;
-  state.editingNoteId = null;
+// Tapping a line starts writing on it, with the cursor at the end of your note if you're changing one.
+function openLine(section, index) {
+  state.openLine = { section, index };
   state.confirmDeleteNoteId = null;
   rerenderCurrentRecipe();
-  // An empty line was opened to write a note, so start typing. A line with notes was opened to
-  // read them; don't pop up a phone keyboard over them.
-  const line = openLineElement();
-  if (line && !line.classList.contains("has-notes")) line.querySelector("#line-note-text")?.focus();
+  const textarea = document.getElementById("line-note-text");
+  if (textarea) fitToText(textarea);
+  textarea?.focus();
+  textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
 }
 
-// Edit / delete buttons, the same for comments and line notes.
+// Edit / delete buttons on comments.
 function handleNoteAction(button) {
   const action = button.dataset.action;
-  if (action === "close-line") {
-    closeOpenLine();
-    return;
-  }
-
   const item = button.closest(".note");
   const noteId = item.dataset.noteId;
   const kind = item.dataset.kind;
@@ -730,68 +736,125 @@ el.notesList.addEventListener("click", (e) => {
   if (button) handleNoteAction(button);
 });
 
-el.recipeArticle.addEventListener("click", (e) => {
-  const button = e.target.closest("[data-action]");
-  if (button) {
-    handleNoteAction(button);
-    return;
+// A name after a signature, or Cancel, Erase and its confirmation while writing on a line.
+function handleMarginAction(button) {
+  const action = button.dataset.action;
+  const noteId = button.closest(".margin-form")?.dataset.noteId;
+  if (action === "show-author") {
+    // Show that person's note. Focus goes to whichever name takes the clicked one's place.
+    const { lineSection: section, lineIndex } = button.closest("[data-line-section]").dataset;
+    const index = Number(lineIndex);
+    const names = (line) => [...line.querySelectorAll('[data-action="show-author"]')];
+    const position = names(button.closest("[data-line-section]")).indexOf(button);
+    state.lineAuthors[lineKey(section, index)] = button.dataset.author;
+    rerenderCurrentRecipe();
+    const now = names(lineElement(section, index));
+    now[Math.min(position, now.length - 1)]?.focus();
+  } else if (action === "close-line") {
+    closeOpenLine();
+  } else if (action === "erase" || action === "cancel-erase") {
+    state.confirmDeleteNoteId = action === "erase" ? noteId : null;
+    rerenderCurrentRecipe();
+    el.recipeArticle.querySelector(`[data-action="${action === "erase" ? "cancel-erase" : "erase"}"]`)?.focus();
+  } else if (action === "confirm-erase") {
+    runOnce(`deleteNote:${noteId}`, button, async () => {
+      try {
+        await apiRequest("deleteNote", { note_id: noteId, author_name: state.userName });
+        state.notes = state.notes.filter((n) => n.note_id !== noteId);
+        delete state.lineAuthors[lineKey(state.openLine.section, state.openLine.index)];
+        closeOpenLine();
+      } catch (err) {
+        showMessage(err.message, true);
+      }
+    });
   }
-  // Clicking an ingredient or step (or its marker) opens or closes its notes, but not clicks
-  // inside the notes card, and not when someone is selecting text to copy.
-  const line = e.target.closest("[data-line-section]");
-  if (!line || e.target.closest(".line-thread")) return;
-  if (String(window.getSelection?.() ?? "").trim()) return;
-  toggleLine(line.dataset.lineSection, Number(line.dataset.lineIndex));
-});
+}
 
-[el.notesList, el.recipeArticle].forEach((container) => {
-  container.addEventListener("submit", (e) => {
-    if (!e.target.classList.contains("note-edit-form")) return;
-    e.preventDefault();
-    handleNoteEdit(e.target);
-  });
-});
-
-el.recipeArticle.addEventListener("submit", (e) => {
-  if (!e.target.classList.contains("line-note-form")) return;
-  e.preventDefault();
-  const form = e.target;
-  runOnce("addLineNote", form.querySelector('[type="submit"]'), async () => {
+// Saving what was written on a line: a new note, or a change to yours.
+function saveMarginNote(form) {
+  runOnce("saveLineNote", form.querySelector('[type="submit"]'), async () => {
     const recipe = findRecipe(currentRoute().id);
     const { section, index } = state.openLine || {};
     if (!recipe || !section) return;
+    const noteId = form.dataset.noteId;
     const note_text = form.querySelector("textarea").value.trim();
     if (!note_text) {
-      showMessage("Write something first.", true);
+      showMessage(noteId ? "A note can’t be empty. Use Erase to remove it." : "Write something first.", true);
       return;
     }
     try {
-      const res = await apiRequest("addNote", {
-        recipe_id: recipe.recipe_id,
-        author_name: state.userName,
-        note_text,
-        section,
-        line_index: index,
-        line_text: lineItems(recipe[section], LINE_SECTIONS[section].ordered)[index]
-      });
-      state.notes.push(res.note);
-      state.lineAuthor = state.userName.trim().toLowerCase();
-      rerenderCurrentRecipe();
+      if (noteId) {
+        const res = await apiRequest("editNote", { note_id: noteId, author_name: state.userName, note_text });
+        state.notes = state.notes.map((n) => (n.note_id === noteId ? res.note : n));
+      } else {
+        const res = await apiRequest("addNote", {
+          recipe_id: recipe.recipe_id,
+          author_name: state.userName,
+          note_text,
+          section,
+          line_index: index,
+          line_text: lineItems(recipe[section], LINE_SECTIONS[section].ordered)[index]
+        });
+        state.notes.push(res.note);
+      }
+      state.lineAuthors[lineKey(section, index)] = authorKey(state.userName);
+      closeOpenLine();
     } catch (err) {
       showMessage(err.message, true);
     }
   });
+}
+
+el.recipeArticle.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-action]");
+  if (button) {
+    handleMarginAction(button);
+    return;
+  }
+  // Clicking an ingredient or step (or its note) starts or stops writing on it, but not clicks
+  // where you're writing, and not when someone is selecting text to copy.
+  const line = e.target.closest("[data-line-section]");
+  if (!line || e.target.closest(".margin-form")) return;
+  if (String(window.getSelection?.() ?? "").trim()) return;
+  const { lineSection: section, lineIndex } = line.dataset;
+  if (isOpenLine(section, Number(lineIndex))) closeOpenLine();
+  else openLine(section, Number(lineIndex));
 });
 
-// Picking someone in "Notes from" shows their notes on the open line.
-el.recipeArticle.addEventListener("change", (e) => {
-  if (e.target.id !== "margin-author") return;
-  state.lineAuthor = e.target.value;
-  state.editingNoteId = null;
-  state.confirmDeleteNoteId = null;
-  rerenderCurrentRecipe();
-  document.getElementById("margin-author")?.focus();
+el.notesList.addEventListener("submit", (e) => {
+  if (!e.target.classList.contains("note-edit-form")) return;
+  e.preventDefault();
+  handleNoteEdit(e.target);
 });
+
+el.recipeArticle.addEventListener("submit", (e) => {
+  if (!e.target.classList.contains("margin-form")) return;
+  e.preventDefault();
+  saveMarginNote(e.target);
+});
+
+// In the margin, Enter saves (Shift+Enter starts a new line), so writing a note feels quick.
+el.recipeArticle.addEventListener("keydown", (e) => {
+  if (e.target.id !== "line-note-text" || e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  e.target.form.requestSubmit();
+});
+
+// The spot to write in grows with the note, like ink on the page, not a fixed-size box.
+function fitToText(textarea) {
+  textarea.style.height = "auto";
+  textarea.style.height = `${textarea.scrollHeight}px`;
+}
+
+el.recipeArticle.addEventListener("input", (e) => {
+  if (e.target.id !== "line-note-text") return;
+  fitToText(e.target);
+  spaceMarginNotes();
+});
+
+window.addEventListener("resize", spaceMarginNotes);
+// Handwriting takes a different amount of room once its font arrives.
+document.fonts?.ready.then(spaceMarginNotes);
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && currentRoute().view === "recipe") closeOpenLine();

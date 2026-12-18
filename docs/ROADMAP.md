@@ -7,6 +7,9 @@ Ideas and plans. When something here gets built and involves a real choice, reco
 
 Agreed ideas, not built yet:
 
+- **One note per person per line,** if decision 0007 works out. The site already behaves this way
+  (writing on a line changes your note there); what's left is the data: older notes hidden by 0007
+  need sorting out in the Sheet (keep each person's latest), and `addNote` could refuse a second one.
 - **Ratings or "made it" counts.** Let people mark that they cooked a recipe (and maybe rate it),
   and show the count on the list. Probably a new `Ratings` tab like the book club's `Reviews`:
   one row per person per recipe.
@@ -55,6 +58,7 @@ and anything self-hosted (a server to run and update).
 
 ## Done
 
+- **2026-12-18:** line notes always show, like ink in the margin: one note per line, with the other writers listed in pencil after the signature ("also Alex, Sam"); tap a name to see theirs. No count, dropdown or buttons. Tap a line to write, change or erase your note (decision 0007).
 - **2026-12-16:** line notes are handwritten in the margin (Caveat, pen ink), with a "Notes from" picker when several people wrote on a line (decision 0006).
 - **2026-12-15:** `npm run deploy:test` / `deploy:prod` deploy `Code.gs` with clasp instead of pasting it into the editor.
 - **2026-12-15:** notes on single ingredients and steps, shown like document comments (decision 0005). The bottom section is now "Comments".

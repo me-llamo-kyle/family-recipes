@@ -12,8 +12,12 @@ the options that were considered and turned down.
 - **One decision per file**, numbered in order: `0005-short-title.md`. Copy [`template.md`](template.md).
 - **Write one when a choice is hard to reverse or worth explaining**: a new backend, a data format,
   a dependency, a change in who can do what. Small UI tweaks don't need one.
-- **Don't rewrite history.** If a decision changes, write a new record and mark the old one
-  `Superseded by 00NN`. The old reasoning stays readable.
+- **Proposed while in progress.** A new record starts as `Proposed`. Until the work is committed,
+  revise it as the feature changes; there's no history worth keeping yet. Mark it `Accepted` in the
+  commit that ships the work.
+- **Don't rewrite history.** Once a record is `Accepted`, leave it be. If the decision changes, write a
+  new record and mark the old one `Superseded by 00NN` (or changed by it). The old reasoning stays
+  readable.
 - **Ideas and plans** go in [`../ROADMAP.md`](../ROADMAP.md), not here. When an idea gets built and
   involved a real choice, that choice gets a record.
 
@@ -26,4 +30,5 @@ the options that were considered and turned down.
 | [0003](0003-typography-and-look.md) | Typography and look | Accepted |
 | [0004](0004-recipe-text-format.md) | Store ingredients and steps as plain lines of text | Accepted |
 | [0005](0005-notes-on-lines.md) | Notes on single ingredients and steps | Accepted (look changed by 0006) |
-| [0006](0006-handwritten-margin-notes.md) | Line notes look handwritten in the margin | Accepted |
+| [0006](0006-handwritten-margin-notes.md) | Line notes look handwritten in the margin | Accepted (changed by 0007) |
+| [0007](0007-one-note-per-line-always-showing.md) | One note per line, always showing, like ink in the margin | Proposed (trial) |
