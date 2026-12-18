@@ -618,6 +618,22 @@ describe("line notes", () => {
     assert.deepEqual(alsoNames("steps", 1), ["kyle", "Alex"]);
   });
 
+  test("if you'd already written on the line on another device, yours is replaced, not doubled", async () => {
+    app = await loadApp({ seed: lineSeed() });
+    await app.go("#/recipe/r1");
+    app.backend.db.notes.push({
+      note_id: "other-device", recipe_id: "r1", section: "ingredients", line_index: "1", line_text: "1 can tomatoes",
+      author_name: "Kyle", note_text: "From my phone", timestamp: "2026-11-20T12:00:00.000Z"
+    });
+    line("ingredients", 1).click();
+    app.$("#line-note-text").value = "From my laptop";
+    app.submit(app.$(".margin-form"));
+    await app.settle();
+    assert.equal(marginNote("ingredients", 1), "From my laptop");
+    assert.equal(app.window.__state.notes.filter((n) => n.note_id === "other-device").length, 1);
+    assert.equal(app.window.__state.notes.filter((n) => n.section === "ingredients" && n.line_index === "1").length, 1);
+  });
+
   test("changing your note to nothing asks you to erase it instead", async () => {
     app = await loadApp({ seed: lineSeed() });
     await app.go("#/recipe/r1");

@@ -7,9 +7,6 @@ Ideas and plans. When something here gets built and involves a real choice, reco
 
 Agreed ideas, not built yet:
 
-- **One note per person per line,** if decision 0007 works out. The site already behaves this way
-  (writing on a line changes your note there); what's left is the data: older notes hidden by 0007
-  need sorting out in the Sheet (keep each person's latest), and `addNote` could refuse a second one.
 - **Ratings or "made it" counts.** Let people mark that they cooked a recipe (and maybe rate it),
   and show the count on the list. Probably a new `Ratings` tab like the book club's `Reviews`:
   one row per person per recipe.
@@ -58,6 +55,7 @@ and anything self-hosted (a server to run and update).
 
 ## Done
 
+- **2026-12-18:** one note per person per line: writing on a line again replaces your note there, rewriting a note dates it now, and `removeOlderLineNotes` tidies up older notes already in the Sheet (decision 0009).
 - **2026-12-18:** the header (and the test banner) stays at the top of the window while scrolling. "Add a recipe" moved from the header to the recipe list, so on phones the header is one row (your name and Sign out beside the title).
 - **2026-12-18:** on wide windows, line notes alternate between the left and right margins (decision 0008).
 - **2026-12-18:** redrawing a recipe keeps its photo, and photo links that fail to load stay hidden, so the page doesn't jump when you pick whose note shows.

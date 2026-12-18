@@ -1,6 +1,7 @@
 # 0007. One note per line, always showing, like ink in the margin
 
 - **Status:** Accepted. Which margin notes go in was changed by [0008](0008-notes-alternate-margins.md).
+  Older notes from one person on a line are no longer kept: see [0009](0009-one-note-per-person-per-line.md).
 - **Date:** 2026-12-18
 
 ## Context

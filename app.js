@@ -454,6 +454,8 @@ const authorKey = (name) => String(name ?? "").trim().toLowerCase();
 const lineKey = (section, index) => `${section}:${index}`;
 
 // Each person's latest note on a line, most recent first. Names match ignoring capitalization.
+// The server keeps one note per person per line (decision 0009), so older ones only turn up if
+// rows were added to the Sheet by hand.
 function latestByAuthor(notes) {
   const latest = new Map();
   [...notes].reverse().forEach((n) => {
@@ -815,7 +817,9 @@ function saveMarginNote(form) {
           line_index: index,
           line_text: lineItems(recipe[section], LINE_SECTIONS[section].ordered)[index]
         });
-        state.notes.push(res.note);
+        // If you'd already written on this line elsewhere (another device), the server replaces
+        // that note rather than adding a second one (decision 0009).
+        state.notes = state.notes.filter((n) => n.note_id !== res.note.note_id).concat(res.note);
       }
       state.lineAuthors[lineKey(section, index)] = authorKey(state.userName);
       closeOpenLine();
