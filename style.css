@@ -28,11 +28,15 @@
 html {
   font-size: 20px;
   -webkit-text-size-adjust: 100%;
+  /* When the page scrolls to something (e.g. the spot to write a note), keep it clear of the
+     sticky header. */
+  scroll-padding-top: 6rem;
 }
 
 @media (max-width: 40em) {
   html {
     font-size: 18px;
+    scroll-padding-top: 7rem;
   }
 }
 
@@ -129,6 +133,14 @@ a:hover {
 }
 
 /* --- Header --- */
+/* The header (and the test banner above it) stays at the top of the window while scrolling. */
+.site-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--paper);
+}
+
 .site-header {
   border-bottom: 1px solid var(--rule);
 }
@@ -219,13 +231,15 @@ body.is-loading .site-title .site-logo-thinking {
   color: var(--quiet);
 }
 
+/* On phones the header is one row: just your name and Sign out beside the title. */
 @media (max-width: 40em) {
-  .top-nav {
-    margin-left: 0;
-  }
-
-  .site-logo {
-    margin-bottom: 0;
+  .signed-in-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 }
 
@@ -402,9 +416,15 @@ textarea {
 /* --- Recipe List --- */
 .list-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  gap: 0.6rem 1rem;
   margin-top: 1.5rem;
+}
+
+/* On phones the search box takes its own row, with Refresh and Add a recipe below it. */
+.list-toolbar #search {
+  flex: 1 1 16rem;
 }
 
 .list-toolbar .link-button {
@@ -680,6 +700,15 @@ li.line.is-open .line-text {
 
   .margin-form .margin-sig {
     text-align: right;
+  }
+
+  /* Every other line's note goes in the left margin, past the bullets and step numbers, and
+     lines up against the text. */
+  .margin-note.margin-left {
+    right: calc(100% + 2.8rem);
+    left: auto;
+    text-align: right;
+    transform-origin: right top;
   }
 }
 

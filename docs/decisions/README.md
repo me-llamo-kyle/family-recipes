@@ -31,4 +31,5 @@ the options that were considered and turned down.
 | [0004](0004-recipe-text-format.md) | Store ingredients and steps as plain lines of text | Accepted |
 | [0005](0005-notes-on-lines.md) | Notes on single ingredients and steps | Accepted (look changed by 0006) |
 | [0006](0006-handwritten-margin-notes.md) | Line notes look handwritten in the margin | Accepted (changed by 0007) |
-| [0007](0007-one-note-per-line-always-showing.md) | One note per line, always showing, like ink in the margin | Proposed (trial) |
+| [0007](0007-one-note-per-line-always-showing.md) | One note per line, always showing, like ink in the margin | Accepted (margins changed by 0008) |
+| [0008](0008-notes-alternate-margins.md) | Line notes alternate between the left and right margins | Accepted |

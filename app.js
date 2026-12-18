@@ -32,6 +32,11 @@ const state = {
   flash: null
 };
 
+// Photo links that failed to load (some sites block their photos from being shown elsewhere, and
+// some links aren't photos at all). They're left out from then on, so redrawing a recipe doesn't
+// try them again and shift the page while they fail.
+const brokenPhotos = new Set();
+
 // DOM Elements
 const el = {
   loading: document.getElementById("status-loading"),
@@ -470,7 +475,10 @@ function lineItemRenderer(section, placed) {
     const classes = ["line", shown ? "has-notes" : "", writing ? "is-open" : ""].filter(Boolean).join(" ");
     const label = mine ? `Change your note on ${name}` : `Write a note on ${name}`;
     const others = writers.filter((w) => w !== shown);
-    const margin = writing ? marginFormHtml(name, mine) : shown ? marginNoteHtml(shown.note, others) : "";
+    // On wide windows, notes alternate between the right and left margins, line by line, so notes
+    // on neighbouring lines sit beside their own lines instead of stacking up on one side.
+    const side = index % 2 ? "margin-left" : "margin-right";
+    const margin = writing ? marginFormHtml(name, mine, side) : shown ? marginNoteHtml(shown.note, others, side) : "";
     return {
       attrs: ` class="${classes}" data-line-section="${section}" data-line-index="${index}"`,
       html:
@@ -484,12 +492,12 @@ function lineItemRenderer(section, placed) {
 // One note shows per line, signed like a note in a family cookbook. Anyone else who wrote on the
 // line is listed after the signature in pencil ("also Alex, Sam"); tapping a name shows their
 // latest note instead (decision 0007).
-function marginNoteHtml(n, others) {
+function marginNoteHtml(n, others, side) {
   const names = others
     .map((w) => `<button type="button" class="margin-name" data-action="show-author" data-author="${escapeHtml(w.key)}" aria-label="Show ${escapeHtml(w.note.author_name.trim())}’s note">${escapeHtml(w.note.author_name.trim())}</button>`)
     .join(", ");
   return `
-    <div class="margin-note">
+    <div class="margin-note ${side}">
       <p class="note-text">${escapeHtml(n.note_text)}</p>
       <p class="margin-sig">— <span class="note-author">${escapeHtml(n.author_name)}</span>, ${escapeHtml(formatShortDate(n.timestamp))}</p>
       ${names ? `<p class="margin-others">also ${names}</p>` : ""}
@@ -499,7 +507,7 @@ function marginNoteHtml(n, others) {
 // Writing on a line: the note's place turns into a spot to write, already signed. If you've
 // written on this line before, you change your note; otherwise you start one. Either way, yours
 // is the one showing afterwards. The few controls only show here.
-function marginFormHtml(name, mine) {
+function marginFormHtml(name, mine, side) {
   const erasing = mine && state.confirmDeleteNoteId === mine.note_id;
   const controls = erasing
     ? `<span>Erase your note?</span>
@@ -509,7 +517,7 @@ function marginFormHtml(name, mine) {
        <button type="button" class="link-button" data-action="close-line">Cancel</button>
        ${mine ? `<button type="button" class="link-button" data-action="erase">Erase</button>` : ""}`;
   return `
-    <form class="margin-note margin-form"${mine ? ` data-note-id="${escapeHtml(mine.note_id)}"` : ""}>
+    <form class="margin-note margin-form ${side}"${mine ? ` data-note-id="${escapeHtml(mine.note_id)}"` : ""}>
       <label for="line-note-text" class="visually-hidden">${mine ? "Your note" : "Write a note"} on ${name}</label>
       <textarea id="line-note-text" rows="1" required placeholder="Write here…">${mine ? escapeHtml(mine.note_text) : ""}</textarea>
       <p class="margin-sig">— ${escapeHtml(state.userName)}</p>
@@ -517,17 +525,18 @@ function marginFormHtml(name, mine) {
     </form>`;
 }
 
-// On wide windows the notes sit beside their lines in the margin (see style.css). Where lines with
-// notes are close together, a note moves down just enough not to run into the one above it.
+// On wide windows the notes sit beside their lines in the margins (see style.css). Where notes in
+// the same margin are close together, a note moves down just enough not to run into the one above.
 function spaceMarginNotes() {
-  let above = -Infinity;
+  const above = { left: -Infinity, right: -Infinity };
   el.recipeArticle.querySelectorAll(".margin-note").forEach((note) => {
     note.style.marginTop = "";
     if (getComputedStyle(note).position !== "absolute") return;
+    const side = note.classList.contains("margin-left") ? "left" : "right";
     const { top, bottom } = note.getBoundingClientRect();
-    const shift = Math.max(0, above + 6 - top);
+    const shift = Math.max(0, above[side] + 6 - top);
     if (shift) note.style.marginTop = `${shift}px`;
-    above = bottom + shift;
+    above[side] = bottom + shift;
   });
 }
 
@@ -545,7 +554,7 @@ function renderRecipe(recipe) {
   const notes = notesFor(recipe);
   const { placed, detached } = placeLineNotes(recipe, notes);
 
-  const photo = isWebUrl(recipe.image_url)
+  const photo = isWebUrl(recipe.image_url) && !brokenPhotos.has(recipe.image_url)
     ? `<img class="recipe-photo" src="${escapeHtml(recipe.image_url)}" alt="" referrerpolicy="no-referrer" />`
     : "";
   const ingredients =
@@ -557,6 +566,10 @@ function renderRecipe(recipe) {
   const added = [recipe.added_by ? `Added by ${escapeHtml(recipe.added_by)}` : "", formatDate(recipe.timestamp)]
     .filter(Boolean)
     .join(" on ");
+
+  // Redrawing the same recipe (e.g. after picking whose note shows) keeps the photo already on the
+  // page. A new <img> has no height until it loads again, and Chrome scrolls the page to make up.
+  const oldPhoto = el.recipeArticle.querySelector(".recipe-photo");
 
   el.recipeArticle.innerHTML = `
     <header class="recipe-header">
@@ -575,8 +588,15 @@ function renderRecipe(recipe) {
     ${added ? `<p class="quiet small">${added}</p>` : ""}
   `;
 
-  // Some sites block their photos from being shown elsewhere; hide broken images.
-  el.recipeArticle.querySelector(".recipe-photo")?.addEventListener("error", (e) => e.target.remove());
+  const newPhoto = el.recipeArticle.querySelector(".recipe-photo");
+  if (oldPhoto && newPhoto && oldPhoto.getAttribute("src") === newPhoto.getAttribute("src")) {
+    newPhoto.replaceWith(oldPhoto);
+  } else {
+    newPhoto?.addEventListener("error", (e) => {
+      brokenPhotos.add(e.target.getAttribute("src"));
+      e.target.remove();
+    });
+  }
   spaceMarginNotes();
 
   renderComments(notes.filter((n) => !n.section).concat(detached));

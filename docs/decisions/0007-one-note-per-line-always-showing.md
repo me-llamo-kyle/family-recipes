@@ -1,6 +1,6 @@
 # 0007. One note per line, always showing, like ink in the margin
 
-- **Status:** Accepted
+- **Status:** Accepted. Which margin notes go in was changed by [0008](0008-notes-alternate-margins.md).
 - **Date:** 2026-12-18
 
 ## Context

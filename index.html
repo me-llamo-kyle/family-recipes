@@ -12,19 +12,21 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Above the header, not in it, so the test site's header lays out exactly like the real one. -->
-  <div id="env-badge" class="env-banner hidden">Test data · local preview</div>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a href="#/" class="site-title"><img src="chef-bot.svg" alt="" class="site-logo site-logo-calm" width="40" height="48" /><img src="chef-bot-happy.svg" alt="" class="site-logo site-logo-happy" width="40" height="48" /><img src="chef-bot-thinking.svg" alt="" class="site-logo site-logo-thinking" width="40" height="48" />Family Recipes</a>
-      <span id="status-loading" class="loading hidden" aria-live="polite">Loading…</span>
-      <nav id="top-nav" class="top-nav hidden">
-        <a href="#/new" class="button">Add a recipe</a>
-        <span class="signed-in">Signed in as <span id="nav-user"></span></span>
-        <button type="button" id="btn-logout" class="link-button">Sign out</button>
-      </nav>
-    </div>
-  </header>
+  <!-- Stays at the top of the window while scrolling. -->
+  <div class="site-top">
+    <!-- Above the header, not in it, so the test site's header lays out exactly like the real one. -->
+    <div id="env-badge" class="env-banner hidden">Test data · local preview</div>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a href="#/" class="site-title"><img src="chef-bot.svg" alt="" class="site-logo site-logo-calm" width="40" height="48" /><img src="chef-bot-happy.svg" alt="" class="site-logo site-logo-happy" width="40" height="48" /><img src="chef-bot-thinking.svg" alt="" class="site-logo site-logo-thinking" width="40" height="48" />Family Recipes</a>
+        <span id="status-loading" class="loading hidden" aria-live="polite">Loading…</span>
+        <nav id="top-nav" class="top-nav hidden">
+          <span class="signed-in"><span class="signed-in-label">Signed in as </span><span id="nav-user"></span></span>
+          <button type="button" id="btn-logout" class="link-button">Sign out</button>
+        </nav>
+      </div>
+    </header>
+  </div>
 
   <main class="wrap">
     <!-- Global Status / Error Banner -->
@@ -51,6 +53,7 @@
         <label for="search" class="visually-hidden">Search recipes</label>
         <input type="search" id="search" placeholder="Search recipes or ingredients" autocomplete="off" />
         <button type="button" id="btn-refresh" class="link-button">Refresh</button>
+        <a href="#/new" class="button primary">Add a recipe</a>
       </div>
       <p id="list-summary" class="quiet"></p>
       <div id="recipe-list"></div>

@@ -160,6 +160,13 @@ describe("recipe list", () => {
     assert.deepEqual(titles(), ["Apple Pie"]);
   });
 
+  test("Add a recipe is on the list page, not in the header", async () => {
+    app = await loadApp({ seed: seed() });
+    const add = [...app.$$("#list-view a")].find((a) => a.textContent === "Add a recipe");
+    assert.equal(add?.getAttribute("href"), "#/new");
+    assert.equal(app.$('.site-top a[href="#/new"]'), null);
+  });
+
   test("an empty book invites adding the first recipe", async () => {
     app = await loadApp({ seed: { recipes: [], notes: [] } });
     assert.match(app.$("#list-summary").textContent, /No recipes yet/);
@@ -530,6 +537,37 @@ describe("line notes", () => {
     showAuthor("steps", 1, "alex");
     assert.equal(marginNote("steps", 1), "Or 30 in a big pot");
     assert.equal(line("steps", 0).querySelector(".margin-others"), null, "nobody else wrote on step 1");
+  });
+
+  test("picking whose note shows keeps the recipe photo instead of loading it again", async () => {
+    app = await loadApp({ seed: lineSeed() });
+    await app.go("#/recipe/r1");
+    const photo = app.$(".recipe-photo");
+    assert.ok(photo);
+    showAuthor("steps", 1, "Alex");
+    assert.equal(app.$(".recipe-photo"), photo, "the same <img>, so the page doesn't jump while it reloads");
+
+    await app.go("#/recipe/r2");
+    await app.go("#/recipe/r1");
+    assert.notEqual(app.$(".recipe-photo"), photo, "a fresh visit draws it anew");
+  });
+
+  test("a photo link that fails to load stays gone when the recipe is redrawn", async () => {
+    app = await loadApp({ seed: lineSeed() });
+    await app.go("#/recipe/r1");
+    app.$(".recipe-photo").dispatchEvent(new app.window.Event("error"));
+    assert.equal(app.$(".recipe-photo"), null);
+    showAuthor("steps", 1, "Alex");
+    assert.equal(app.$(".recipe-photo"), null, "not tried again");
+  });
+
+  test("notes alternate between the right and left margins, line by line", async () => {
+    app = await loadApp({ seed: lineSeed() });
+    await app.go("#/recipe/r1");
+    assert.ok(line("steps", 0).querySelector(".margin-note").classList.contains("margin-right"));
+    assert.ok(line("steps", 1).querySelector(".margin-note").classList.contains("margin-left"));
+    line("steps", 3).click();
+    assert.ok(app.$(".margin-form").classList.contains("margin-left"), "writing happens where the note will go");
   });
 
   test("tapping a name shows that person's latest note, until you leave the recipe", async () => {
