@@ -13,13 +13,24 @@
   --error: #9f2a1c;
   --error-bg: #f8e8e4;
   --note-bg: #f4eee2;
+  /* Pen inks to choose from (decision 0011). Blue-black is the default, and what notes use. */
+  --pen-blue: #2d4f8a;
+  --pen-black: #2b2722;
+  --pen-sepia: #74492b;
+  --pen-red: #a3352a;
+  --pen-green: #2e6148;
+  --pen-purple: #5e3f7f;
   /* Pen ink for handwritten notes. */
-  --ink-pen: #2d4f8a;
+  --ink-pen: var(--pen-blue);
   --ink-faint: rgba(45, 79, 138, 0.45);
   /* Pencil, for the names of others who wrote on a line. */
   --pencil: #8b857b;
   --print-font: "Source Serif 4", Charter, "Bitstream Charter", Georgia, serif;
   --hand-font: Caveat, "Bradley Hand", "Segoe Print", cursive;
+  /* How big to write the handwriting, and how far apart its lines are; each handwriting sets its
+     own (see .hand-…). */
+  --hand-scale: 1;
+  --hand-leading: 1.1;
   /* Behind the ingredient or step someone is writing a note on. */
   --highlight: #f8e7bd;
   --highlight-strong: #f1d184;
@@ -233,6 +244,207 @@ body.is-loading .site-title .site-logo-thinking {
   color: var(--quiet);
 }
 
+/* --- Handwriting and pen choices (decision 0011) ---
+   Each .hand-… class sets the font and how big to write it: the fonts run at very different sizes,
+   so --hand-scale evens them out. Fonts with tall loops need more room between lines
+   (--hand-leading). Each .pen-… class sets the ink. */
+.hand-caveat {
+  --hand-font: Caveat, "Bradley Hand", "Segoe Print", cursive;
+  --hand-scale: 1;
+}
+
+.hand-kalam {
+  --hand-font: Kalam, "Bradley Hand", "Segoe Print", cursive;
+  --hand-scale: 0.78;
+  --hand-leading: 1.4;
+}
+
+.hand-patrick {
+  --hand-font: "Patrick Hand", "Bradley Hand", "Segoe Print", cursive;
+  --hand-scale: 0.86;
+  --hand-leading: 1.3;
+}
+
+.hand-apple {
+  --hand-font: "Homemade Apple", "Bradley Hand", "Segoe Print", cursive;
+  --hand-scale: 0.64;
+  --hand-leading: 1.8;
+}
+
+.hand-nanum {
+  --hand-font: "Nanum Pen Script", "Bradley Hand", "Segoe Print", cursive;
+  --hand-scale: 1;
+}
+
+.pen-blue { --ink-pen: var(--pen-blue); }
+.pen-black { --ink-pen: var(--pen-black); }
+.pen-sepia { --ink-pen: var(--pen-sepia); }
+.pen-red { --ink-pen: var(--pen-red); }
+.pen-green { --ink-pen: var(--pen-green); }
+.pen-purple { --ink-pen: var(--pen-purple); }
+
+/* The pen's wavy underline is a lighter stroke of the same ink. */
+.pen-blue,
+.pen-black,
+.pen-sepia,
+.pen-red,
+.pen-green,
+.pen-purple {
+  --ink-faint: color-mix(in srgb, var(--ink-pen) 45%, transparent);
+}
+
+/* Your name in the header, in your own handwriting. Tap it to change the handwriting or pen. */
+.top-nav {
+  position: relative;
+}
+
+.nav-user {
+  margin: -0.3rem 0;
+  padding: 0 0.2rem;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-pen);
+  font-family: var(--hand-font);
+  font-size: calc(1.5em * var(--hand-scale));
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.nav-user:hover,
+.nav-user[aria-expanded="true"] {
+  background: var(--note-bg);
+}
+
+.pen-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: -0.4rem;
+  z-index: 20;
+  box-sizing: border-box;
+  width: 17rem;
+  max-width: calc(100vw - 1.4rem);
+  padding: 0.7rem 1rem 0.4rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 6px 18px var(--shadow);
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.pen-panel fieldset {
+  margin: 0 0 0.7rem;
+  padding: 0;
+  border: none;
+}
+
+.pen-panel legend {
+  margin-bottom: 0.2rem;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+/* A sample note, so you can see how the handwriting reads in a sentence. */
+.pen-preview {
+  margin: 0 0 0.6rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-pen);
+  font-family: var(--hand-font);
+  font-size: calc(1.35rem * var(--hand-scale));
+  line-height: 1.5;
+  transform: rotate(-1deg);
+}
+
+.pen-preview-sig {
+  white-space: nowrap;
+}
+
+/* Your name in each handwriting, one per row; the one in use has the highlight. */
+.pen-font {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pen-font:hover {
+  background: var(--note-bg);
+}
+
+.pen-font:has(input:checked) {
+  background: var(--highlight);
+}
+
+/* Undo the text-field look that all inputs get (see "Buttons & Forms"). */
+.pen-font input {
+  flex: none;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.pen-font-sample {
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink-pen);
+  font-family: var(--hand-font);
+  font-size: calc(1.5rem * var(--hand-scale));
+  line-height: 1.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pen-font-label {
+  color: var(--quiet);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* Pen colors: a row of ink dots; the one in use is ringed. */
+.pen-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pen-color {
+  display: block;
+  padding: 0.15rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.pen-swatch {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--ink-pen);
+}
+
+.pen-color:has(input:checked) {
+  border-color: var(--ink);
+}
+
+.pen-color:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pen-done {
+  margin: 0;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
 /* The ☰ button and the short menu it opens (Favorites, Sign out). */
 .menu {
   position: relative;
@@ -308,8 +520,33 @@ body.is-loading .site-title .site-logo-thinking {
   outline-offset: -2px;
 }
 
-/* On phones the header is one row: just your name and the menu beside the title. */
+/* On phones the header is one row: just your name and the menu beside the title. A long name, or
+   a wide handwriting, is cut short rather than pushed onto a second row. */
 @media (max-width: 40em) {
+  .header-inner {
+    flex-wrap: nowrap;
+  }
+
+  .site-title {
+    flex: none;
+  }
+
+  .top-nav,
+  .signed-in {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .signed-in {
+    display: flex;
+  }
+
+  .nav-user {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .signed-in-label {
     position: absolute;
     width: 1px;
@@ -685,7 +922,7 @@ li.line.is-open .line-text {
   background: none;
   color: var(--ink-pen);
   font-family: var(--hand-font);
-  font-size: 1.2rem;
+  font-size: calc(1.2rem * var(--hand-scale));
   line-height: 1;
 }
 
@@ -700,14 +937,14 @@ li.line.is-open .line-text {
   outline-offset: 2px;
 }
 
-/* The note: blue-black handwriting, a little crooked. Under its line on phones and narrower
+/* The note: in its writer's handwriting and pen, a little crooked. Under its line on phones and narrower
    windows; out in the right margin when the window is wide enough. */
 .margin-note {
   margin: 0.15rem 0 0.5rem 0.6rem;
   color: var(--ink-pen);
   font-family: var(--hand-font);
-  font-size: 1.35rem;
-  line-height: 1.1;
+  font-size: calc(1.35rem * var(--hand-scale));
+  line-height: var(--hand-leading);
   transform: rotate(-1.2deg);
   transform-origin: left top;
   cursor: auto;
@@ -732,7 +969,7 @@ li.line.is-open .line-text {
 
 .margin-sig {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: calc(1.1rem * var(--hand-scale));
   text-align: right;
   opacity: 0.85;
 }
@@ -745,7 +982,7 @@ li.line.is-open .line-text {
 .margin-others {
   margin: 0;
   color: var(--pencil);
-  font-size: 1.05rem;
+  font-size: calc(1.05rem * var(--hand-scale));
   text-align: right;
 }
 
@@ -783,8 +1020,8 @@ li.line.is-open .line-text {
   background: transparent;
   color: var(--ink-pen);
   font: inherit;
-  font-size: max(1.35rem, 16px);
-  line-height: 1.1;
+  font-size: max(calc(1.35rem * var(--hand-scale)), 16px);
+  line-height: var(--hand-leading);
   resize: none;
   overflow: hidden;
 }

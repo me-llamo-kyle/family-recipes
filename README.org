@@ -17,7 +17,7 @@ needs a GitHub account.
 2. Open *Extensions → Apps Script*. Delete the starter code, paste in all of [[file:Code.gs][~Code.gs~]],
    and save.
 3. In the function picker at the top, choose *setupSheets* and press *Run*. Approve the
-   permission prompt. This creates the ~Recipes~, ~Notes~ and ~Favorites~ tabs with their header rows.
+   permission prompt. This creates the ~Recipes~, ~Notes~, ~Favorites~ and ~People~ tabs with their header rows.
 4. Open *Project Settings → Script Properties* and add ~ACCESS_KEY~ with the family password as
    the value.
 5. Choose *Deploy → New deployment*, pick type *Web app*, and set /Execute as/: *Me* and
@@ -111,6 +111,7 @@ Values are stored as plain text.
 | Recipes | ~recipe_id~, ~title~, ~category~, ~servings~, ~time~, ~ingredients~, ~steps~, ~description~, ~source_url~, ~image_url~, ~added_by~, ~timestamp~ |
 | Notes   | ~note_id~, ~recipe_id~, ~timestamp~, ~author_name~, ~note_text~, ~section~, ~line_index~, ~line_text~ |
 | Favorites | ~recipe_id~, ~person_name~, ~timestamp~ |
+| People | ~person_name~, ~handwriting~, ~pen~, ~timestamp~ |
 
 ~ingredients~ and ~steps~ hold one item per line. A line ending in a colon (~For the sauce:~) is a
 section heading. See [[file:docs/decisions/0004-recipe-text-format.org][decision 0004]].
@@ -123,6 +124,11 @@ writing on the same line again replaces it ([[file:docs/decisions/0009-one-note-
 
 The Favorites tab has one row per person per starred recipe. Unstarring deletes the row. See
 [[file:docs/decisions/0010-favorites-per-person-in-the-sheet.org][decision 0010]].
+
+The People tab has one row per person: the handwriting (~caveat~, ~kalam~, ~patrick~, ~apple~ or
+~nanum~) and pen (~blue~, ~black~, ~sepia~, ~red~, ~green~ or ~purple~) their notes are written in.
+Anyone without a row, or with something else in those cells, gets ~caveat~ and ~blue~. See
+[[file:docs/decisions/0011-your-own-handwriting-and-pen.org][decision 0011]].
 
 You can fix anything directly in the Sheet. To delete a recipe, delete its row (and its notes' and
 favorites' rows, if you want them gone too).

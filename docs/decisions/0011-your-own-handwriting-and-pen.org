@@ -1,0 +1,67 @@
+* 0011. Your own handwriting and pen color
+
+- *Status:* Accepted. Changes the handwriting part of [[file:0006-handwritten-margin-notes.org][0006]]: notes are now in
+  each writer's chosen hand and ink instead of everyone's in Caveat and blue-black.
+- *Date:* 2026-12-19
+
+** Context
+
+Line notes were all written in the same hand (Caveat, blue-black ink; see 0006). In a real family
+cookbook you can tell who wrote a note by the handwriting before you read the signature. The book
+club site lets each person pick a color for their name, and people liked it. 0006 turned down a
+handwriting font per person, mainly because someone would have to choose a font for each family
+member. Letting each person choose their own avoids that.
+
+** Decision
+
+- *Your name in the header is written in your handwriting and pen.* Tapping it opens a small panel
+  with a sample note ("Double the garlic! — Kyle"), your name in each handwriting to pick from, and
+  a row of pen colors. A choice shows at once; Done, Escape, or tapping elsewhere closes the panel.
+- *Each line note is in its writer's hand and ink*, including the wavy underline on its line. While
+  you write on a line, it's in yours. Anyone who hasn't picked writes in the default (Caveat,
+  blue-black), so existing notes look as they did. Comments at the bottom stay in the printed font,
+  as in 0006.
+- *Five handwritings* from Google Fonts, labeled by feel rather than font name, since nobody in the
+  family will know the names: Quick (Caveat, the default), Neat (Kalam), Rounded (Patrick Hand),
+  Cursive (Homemade Apple) and Felt pen (Nanum Pen Script). They're chosen to look clearly
+  different from each other while staying readable. The fonts run at very different sizes and
+  heights, so each sets a scale (~--hand-scale~) and line spacing (~--hand-leading~) that even them out.
+- *Six pen colors* that sit well on the cream paper next to the terracotta accent, all dark enough
+  to read easily: blue-black (the default), black, sepia, red, green and purple. They're CSS
+  variables (~--pen-…~) at the top of ~style.css~.
+- *Stored per person in a new People tab* (~person_name~, ~handwriting~, ~pen~, ~timestamp~), so it
+  follows you across devices. ~fetchData~ returns everyone's rows (notes need them); a new ~setPen~
+  action saves both choices together, updating your row (names match ignoring capitalization) or
+  adding one. The server only accepts the choices the site offers; the site falls back to the
+  default for anything else in the Sheet.
+- *Saving:* a pick shows straight away and is saved in the background. Only one save runs at a
+  time; picks made meanwhile go in one request when it finishes, so the Sheet ends up with the last
+  pick. If saving fails, your handwriting goes back and the reason shows.
+
+** Alternatives considered
+
+- *Store the style on each note row* (the book club stores the color on each comment). Then old
+  notes would keep whatever style they were written in, and changing your handwriting wouldn't
+  change them. One row per person means all your notes always match.
+- *Columns on an existing tab.* There's no tab with one row per person; Favorites has one per
+  person per recipe. A People tab also has room for other per-person settings later.
+- *Keep it on the device (localStorage).* That was the first step, to see whether the fonts and
+  colors looked right. It doesn't follow you to other devices, and other people's notes can't use it.
+- *Cycle through colors on each tap, like the book club.* Simpler, but with two settings and more
+  options, you'd have to tap through many combinations without seeing them side by side.
+- *Any color from a color picker.* Some colors would be hard to read on the cream paper or would
+  clash with the rest of the page. A short list keeps the page looking like one book.
+
+** Consequences
+
+- Four more web fonts. They're in the same Google Fonts request, and browsers only download the
+  fonts a page uses, so a visit fetches only the hands of whoever wrote on what you open.
+- Each choice is one more request (about 1–2 s, in the background). Trying several in a row sends
+  at most two.
+- The handwriting and pen lists live in three places (~app.js~, ~style.css~, ~Code.gs~). Adding a
+  choice means adding it to all three; removing one leaves anyone who'd picked it on the default.
+- Pens are identified by name ("green"), not color value, so a shade can be adjusted in ~style.css~
+  without touching the Sheet.
+- On phones, a long name in a wide handwriting is cut short in the header ("Grand…") so the header
+  stays one row.
+- Homemade Apple (Cursive) is the least readable of the five, and needs the most line spacing.

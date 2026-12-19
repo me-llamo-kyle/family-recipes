@@ -8,6 +8,7 @@ const KEY = "family-pw";
 const RECIPE_HEADER = ["recipe_id", "title", "category", "servings", "time", "ingredients", "steps", "description", "source_url", "image_url", "added_by", "timestamp"];
 const NOTE_HEADER = ["note_id", "recipe_id", "timestamp", "author_name", "note_text", "section", "line_index", "line_text"];
 const FAVORITE_HEADER = ["recipe_id", "person_name", "timestamp"];
+const PEOPLE_HEADER = ["person_name", "handwriting", "pen", "timestamp"];
 
 // The second recipe row is short (no description/links), like a row typed in by hand.
 function sheets() {
@@ -80,6 +81,20 @@ describe("fetchData", () => {
   test("works before the Favorites tab exists", () => {
     const res = backend().post({ action: "fetchData", key: KEY, author_name: "Kyle" });
     assert.deepEqual(res.favorites, []);
+  });
+
+  test("returns everyone's handwriting and pen, skipping rows without a name", () => {
+    const s = sheets();
+    s.People = [PEOPLE_HEADER, ["Mom", "apple", "purple", "2026-12-01T12:00:00.000Z"], ["", "kalam", "red", ""], ["Alex", "kalam"]];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.deepEqual(b.post({ action: "fetchData", key: KEY, author_name: "Kyle" }).people, [
+      { person_name: "Mom", handwriting: "apple", pen: "purple", timestamp: "2026-12-01T12:00:00.000Z" },
+      { person_name: "Alex", handwriting: "kalam", pen: "", timestamp: "" }
+    ]);
+  });
+
+  test("works before the People tab exists", () => {
+    assert.deepEqual(backend().post({ action: "fetchData", key: KEY }).people, []);
   });
 
   test("skips blank rows", () => {
@@ -313,6 +328,41 @@ describe("setFavorite", () => {
   });
 });
 
+describe("setPen", () => {
+  const setPen = (b, fields) => b.post({ action: "setPen", key: KEY, author_name: "Kyle", handwriting: "apple", pen: "green", ...fields });
+
+  test("saves a plain-text row, creating the People tab if needed", () => {
+    const b = backend();
+    const res = setPen(b, { author_name: " Kyle " });
+    assert.equal(res.ok, true);
+    assert.deepEqual([res.person.person_name, res.person.handwriting, res.person.pen], ["Kyle", "apple", "green"]);
+    const rows = b.sheets.People.rows;
+    assert.deepEqual(rows[0], PEOPLE_HEADER);
+    assert.deepEqual(rows[1].slice(0, 3), ["Kyle", "apple", "green"]);
+    assert.match(rows[1][3], /^\d{4}-\d\d-\d\dT/);
+    assert.ok(b.sheets.People.textRows.has(2));
+    assert.equal(b.sheets.People.frozenRows, 1);
+  });
+
+  test("updates the person's row (any capitalization), keeping their name as first written", () => {
+    const s = sheets();
+    s.People = [PEOPLE_HEADER, ["Mom", "kalam", "red", "x"], ["kyle", "caveat", "blue", "x"]];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.equal(setPen(b, { author_name: "KYLE", handwriting: "nanum", pen: "sepia" }).person.person_name, "kyle");
+    assert.deepEqual(b.sheets.People.rows.map((r) => r.slice(0, 3)), [PEOPLE_HEADER.slice(0, 3), ["Mom", "kalam", "red"], ["kyle", "nanum", "sepia"]]);
+    assert.ok(b.sheets.People.textRows.has(3));
+  });
+
+  test("needs a name and choices the site offers, and saves nothing otherwise", () => {
+    const b = backend();
+    assert.match(setPen(b, { author_name: " " }).error, /name/);
+    assert.match(setPen(b, { handwriting: "comic-sans" }).error, /isn't one of the choices/);
+    assert.match(setPen(b, { pen: "neon" }).error, /isn't one of the choices/);
+    assert.match(setPen(b, { pen: undefined }).error, /isn't one of the choices/);
+    assert.equal(b.sheets.People, undefined);
+  });
+});
+
 describe("removeOlderLineNotes", () => {
   const note = (id, day, author, text, section = "steps", line = "Bake.") =>
     [id, "r1", `2026-11-${day}T12:00:00.000Z`, author, text, section, "1", line];
@@ -357,6 +407,8 @@ describe("setupSheets", () => {
     assert.deepEqual(b.sheets.Notes.rows, [NOTE_HEADER]);
     assert.equal(b.sheets.Notes.frozenRows, 1);
     assert.deepEqual(b.sheets.Favorites.rows, [FAVORITE_HEADER]);
+    assert.deepEqual(b.sheets.People.rows, [PEOPLE_HEADER]);
+    assert.equal(b.sheets.People.frozenRows, 1);
   });
 
   test("running it again adds headers for new columns without touching anything else", () => {

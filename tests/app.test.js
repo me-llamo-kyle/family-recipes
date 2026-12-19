@@ -155,6 +155,156 @@ describe("header menu", () => {
   });
 });
 
+describe("your handwriting", () => {
+  const isOpen = () => !app.$("#pen-panel").classList.contains("hidden");
+  const choose = (name, value) => {
+    const input = app.$(`#pen-panel input[name="${name}"][value="${value}"]`);
+    input.checked = true;
+    input.dispatchEvent(new app.window.Event("change", { bubbles: true }));
+  };
+  const person = (person_name, handwriting, pen) => ({ person_name, handwriting, pen, timestamp: "2026-12-01T12:00:00.000Z" });
+  const hasPen = (node, handwriting, pen) => node.classList.contains(`hand-${handwriting}`) && node.classList.contains(`pen-${pen}`);
+
+  test("your name in the header is written in the default handwriting and pen until you pick", async () => {
+    app = await loadApp({ seed: seed() });
+    const name = app.$("#nav-user");
+    assert.equal(name.tagName, "BUTTON");
+    assert.equal(name.textContent, "Kyle");
+    assert.ok(hasPen(name, "caveat", "blue"));
+  });
+
+  test("your saved choice comes from the Sheet, matching your name ignoring capitalization", async () => {
+    app = await loadApp({ seed: { ...seed(), people: [person("kyle", "kalam", "purple"), person("Kyle", "apple", "red")] } });
+    assert.ok(hasPen(app.$("#nav-user"), "kalam", "purple"), "the first row for a name counts");
+  });
+
+  test("a choice the site doesn't offer falls back to the default", async () => {
+    app = await loadApp({ seed: { ...seed(), people: [person("Kyle", "comic-sans", 'x" onclick="y')] } });
+    assert.ok(hasPen(app.$("#nav-user"), "caveat", "blue"));
+  });
+
+  test("tapping your name opens a picker with your name in each handwriting, and the pen colors", async () => {
+    app = await loadApp({ seed: { ...seed(), people: [person("Kyle", "patrick", "sepia")] } });
+    const name = app.$("#nav-user");
+    assert.ok(!isOpen());
+    assert.equal(name.getAttribute("aria-expanded"), "false");
+
+    name.click();
+    assert.ok(isOpen());
+    assert.equal(name.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(app.$$(".pen-font-label").map((l) => l.textContent), ["Quick", "Neat", "Rounded", "Cursive", "Felt pen"]);
+    assert.ok(app.$$(".pen-font-sample").every((s) => s.textContent === "Kyle"));
+    assert.deepEqual(app.$$('input[name="pen"]').map((i) => i.labels[0].textContent.trim()), ["Blue-black", "Black", "Sepia", "Red", "Green", "Purple"]);
+    assert.equal(app.$('input[name="handwriting"]:checked').value, "patrick");
+    assert.equal(app.$('input[name="pen"]:checked').value, "sepia");
+    assert.equal(app.document.activeElement, app.$('input[name="handwriting"]:checked'));
+
+    name.click();
+    assert.ok(!isOpen());
+  });
+
+  test("a choice shows at once and is saved to the Sheet with both settings", async () => {
+    app = await loadApp({ seed: seed() });
+    app.$("#nav-user").click();
+    choose("handwriting", "apple");
+
+    const name = app.$("#nav-user");
+    assert.ok(hasPen(name, "apple", "blue"));
+    assert.ok(!name.classList.contains("hand-caveat"));
+    assert.ok(hasPen(app.$("#pen-preview"), "apple", "blue"));
+    assert.ok(isOpen());
+    await app.settle();
+    assert.deepEqual(app.callsTo("setPen").map(({ author_name, handwriting, pen }) => ({ author_name, handwriting, pen })), [
+      { author_name: "Kyle", handwriting: "apple", pen: "blue" }
+    ]);
+    assert.deepEqual(app.backend.db.people.map((p) => [p.person_name, p.handwriting, p.pen]), [["Kyle", "apple", "blue"]]);
+    assert.equal(app.window.localStorage.getItem("rb_handwriting"), null, "not kept on the device");
+  });
+
+  test("picking several quickly sends one save at a time and ends with the last pick", async () => {
+    app = await loadApp({ seed: seed(), latency: 20 });
+    app.$("#nav-user").click();
+    choose("handwriting", "apple");
+    choose("pen", "green");
+    choose("handwriting", "nanum");
+    assert.equal(app.callsTo("setPen").length, 1, "the rest wait for the first");
+    await app.settle();
+
+    assert.deepEqual(app.callsTo("setPen").map((c) => [c.handwriting, c.pen]), [["apple", "blue"], ["nanum", "green"]]);
+    assert.deepEqual(app.backend.db.people.map((p) => [p.handwriting, p.pen]), [["nanum", "green"]]);
+    assert.ok(hasPen(app.$("#nav-user"), "nanum", "green"));
+  });
+
+  test("if saving fails, your handwriting goes back and the reason shows", async () => {
+    app = await loadApp({ seed: { ...seed(), people: [person("Kyle", "kalam", "red")] } });
+    app.backend.handlers.setPen = () => ({ ok: false, error: "The Sheet is busy." });
+    app.$("#nav-user").click();
+    choose("pen", "green");
+    assert.ok(hasPen(app.$("#nav-user"), "kalam", "green"));
+    await app.settle();
+
+    assert.ok(hasPen(app.$("#nav-user"), "kalam", "red"));
+    assert.equal(app.$('input[name="pen"]:checked').value, "red");
+    assert.match(app.message(), /Couldn’t save your handwriting\. The Sheet is busy\./);
+  });
+
+  test("Done, clicking elsewhere, Escape or going to another page closes it", async () => {
+    app = await loadApp({ seed: seed() });
+    const name = app.$("#nav-user");
+
+    name.click();
+    app.$("#btn-pen-done").click();
+    assert.ok(!isOpen());
+    assert.equal(name.getAttribute("aria-expanded"), "false");
+    assert.equal(app.document.activeElement, name);
+
+    name.click();
+    app.$(".pen-panel legend").click();
+    assert.ok(isOpen(), "clicking inside keeps it open");
+    app.$("#list-summary").click();
+    assert.ok(!isOpen());
+
+    name.click();
+    app.document.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: "Escape" }));
+    assert.ok(!isOpen());
+    assert.equal(app.document.activeElement, name);
+
+    name.click();
+    await app.go("#/recipe/r2");
+    assert.ok(!isOpen());
+  });
+
+  test("it and the ☰ menu don't open at the same time", async () => {
+    app = await loadApp({ seed: seed() });
+    app.$("#nav-user").click();
+    app.$("#btn-menu").click();
+    assert.ok(!isOpen());
+    assert.ok(!app.$("#site-menu").classList.contains("hidden"));
+
+    app.$("#nav-user").click();
+    assert.ok(isOpen());
+    assert.ok(app.$("#site-menu").classList.contains("hidden"));
+  });
+
+  test("signing in as someone else shows their handwriting, not the last person's", async () => {
+    app = await loadApp({ seed: { ...seed(), people: [person("Kyle", "apple", "red")] } });
+    app.$("#btn-menu").click();
+    app.$("#btn-logout").click();
+    app.$("#login-name").value = "Mom";
+    app.$("#login-key").value = ACCESS_KEY;
+    app.submit(app.$("#login-form"));
+    await app.settle();
+    assert.ok(hasPen(app.$("#nav-user"), "caveat", "blue"));
+  });
+
+  test("a name can't inject HTML into the picker", async () => {
+    app = await loadApp({ seed: seed(), userName: "<img src=x onerror=alert(1)>" });
+    app.$("#nav-user").click();
+    assert.equal(app.$$("#pen-panel img").length, 0);
+    assert.equal(app.$(".pen-font-sample").textContent, "<img src=x onerror=alert(1)>");
+  });
+});
+
 describe("favorites", () => {
   const withFavorites = (...favorites) => ({ ...seed(), favorites });
   const fav = (recipe_id, person_name = "Kyle") => ({ recipe_id, person_name, timestamp: "2026-11-05T12:00:00.000Z" });
@@ -759,6 +909,50 @@ describe("line notes", () => {
     assert.equal(app.$(".recipe-photo"), null);
     showAuthor("steps", 1, "Alex");
     assert.equal(app.$(".recipe-photo"), null, "not tried again");
+  });
+
+  const person = (person_name, handwriting, pen) => ({ person_name, handwriting, pen, timestamp: "2026-12-01T12:00:00.000Z" });
+  const hasPen = (node, handwriting, pen) => node.classList.contains(`hand-${handwriting}`) && node.classList.contains(`pen-${pen}`);
+  const withPeople = (...people) => ({ ...lineSeed(), people });
+
+  test("each note is written in its writer's handwriting and pen; the default for anyone who hasn't picked", async () => {
+    app = await loadApp({ seed: withPeople(person("sam", "apple", "green"), person("Alex", "kalam", "red")) });
+    await app.go("#/recipe/r1");
+
+    assert.ok(hasPen(line("steps", 0), "apple", "green"), "Sam's note (names match ignoring capitalization)");
+    assert.ok(hasPen(line("steps", 1), "caveat", "blue"), "Kyle hasn't picked");
+    showAuthor("steps", 1, "Alex");
+    assert.ok(hasPen(line("steps", 1), "kalam", "red"), "showing Alex's note switches to Alex's hand");
+    assert.ok(hasPen(line("steps", 2), "caveat", "blue"), "a line without notes is ready for yours");
+  });
+
+  test("you write a note in your own handwriting, even on a line showing someone else's", async () => {
+    app = await loadApp({ seed: withPeople(person("Sam", "apple", "green"), person("Kyle", "nanum", "sepia")) });
+    await app.go("#/recipe/r1");
+    line("steps", 0).click();
+    assert.ok(hasPen(line("steps", 0), "nanum", "sepia"));
+    app.$('.margin-form [data-action="close-line"]').click();
+    assert.ok(hasPen(line("steps", 0), "apple", "green"));
+  });
+
+  test("changing your handwriting restyles your notes at once, and a note being written stays open", async () => {
+    app = await loadApp({ seed: withPeople(person("Sam", "apple", "green")) });
+    await app.go("#/recipe/r1");
+    line("steps", 2).click();
+    const textarea = app.$("#line-note-text");
+    app.type(textarea, "Half the time");
+
+    app.$("#nav-user").click();
+    const input = app.$('#pen-panel input[name="handwriting"][value="patrick"]');
+    input.checked = true;
+    input.dispatchEvent(new app.window.Event("change", { bubbles: true }));
+
+    assert.ok(hasPen(line("steps", 1), "patrick", "blue"), "your note");
+    assert.ok(hasPen(line("steps", 2), "patrick", "blue"), "the note you're writing");
+    assert.ok(hasPen(line("steps", 0), "apple", "green"), "Sam's note is left alone");
+    assert.equal(app.$("#line-note-text"), textarea, "not redrawn");
+    assert.equal(textarea.value, "Half the time");
+    await app.settle();
   });
 
   test("notes alternate between the right and left margins, line by line", async () => {

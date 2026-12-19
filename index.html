@@ -8,7 +8,7 @@
   <link rel="icon" href="chef-bot.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Homemade+Apple&family=Kalam&family=Nanum+Pen+Script&family=Patrick+Hand&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -21,7 +21,20 @@
         <a href="#/" class="site-title"><img src="chef-bot.svg" alt="" class="site-logo site-logo-calm" width="40" height="48" /><img src="chef-bot-happy.svg" alt="" class="site-logo site-logo-happy" width="40" height="48" /><img src="chef-bot-thinking.svg" alt="" class="site-logo site-logo-thinking" width="40" height="48" />Family Recipes</a>
         <span id="status-loading" class="loading hidden" aria-live="polite">Loading…</span>
         <nav id="top-nav" class="top-nav hidden">
-          <span class="signed-in"><span class="signed-in-label">Signed in as </span><span id="nav-user"></span></span>
+          <span class="signed-in"><span class="signed-in-label">Signed in as </span><button type="button" id="nav-user" class="nav-user" aria-expanded="false" aria-controls="pen-panel" title="Change your handwriting"></button></span>
+          <!-- Opens from your name: pick your handwriting and pen color. -->
+          <div id="pen-panel" class="pen-panel hidden" role="group" aria-label="Your handwriting">
+            <p id="pen-preview" class="pen-preview"></p>
+            <fieldset>
+              <legend>Handwriting</legend>
+              <div id="pen-fonts" class="pen-fonts"></div>
+            </fieldset>
+            <fieldset>
+              <legend>Pen</legend>
+              <div id="pen-colors" class="pen-colors"></div>
+            </fieldset>
+            <p class="pen-done"><button type="button" id="btn-pen-done" class="link-button">Done</button></p>
+          </div>
           <div class="menu">
             <button type="button" id="btn-menu" class="menu-button" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
               <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" /></svg>

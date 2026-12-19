@@ -3,6 +3,8 @@
 - *Status:* Accepted. Replaces the "How it looks" part of 0005; how notes attach to lines is unchanged.
   Changed by [[file:0007-one-note-per-line-always-showing.org][0007]]: notes now always show, one per line, without the
   count, dropdown or buttons; other writers are listed after the signature instead. The handwriting here still applies.
+  Changed by [[file:0011-your-own-handwriting-and-pen.org][0011]]: each person picks their own handwriting and pen
+  color, and their notes are written in it. Caveat and blue-black are now the default.
 - *Date:* 2026-12-16
 
 ** Context

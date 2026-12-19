@@ -14,10 +14,32 @@ const API_URL = IS_LOCAL ? TEST_API_URL : PROD_API_URL;
 const STORAGE_KEY = "rb_access_key";
 const STORAGE_NAME = "rb_user_name";
 
+// Each person picks their own handwriting and pen color, from their name in the header, and their
+// line notes are written in it. The fonts and inks themselves are in style.css (.hand-… and .pen-…
+// classes); Code.gs has the same lists. The first of each is the default (decision 0011).
+const HANDWRITINGS = [
+  { id: "caveat", label: "Quick" },
+  { id: "kalam", label: "Neat" },
+  { id: "patrick", label: "Rounded" },
+  { id: "apple", label: "Cursive" },
+  { id: "nanum", label: "Felt pen" }
+];
+const PENS = [
+  { id: "blue", label: "Blue-black" },
+  { id: "black", label: "Black" },
+  { id: "sepia", label: "Sepia" },
+  { id: "red", label: "Red" },
+  { id: "green", label: "Green" },
+  { id: "purple", label: "Purple" }
+];
+const PEN_CLASSES = [...HANDWRITINGS.map((h) => `hand-${h.id}`), ...PENS.map((p) => `pen-${p.id}`)];
+
 // App State
 const state = {
   key: localStorage.getItem(STORAGE_KEY) || "",
   userName: localStorage.getItem(STORAGE_NAME) || "",
+  // Everyone's handwriting and pen, by lowercased name: { "mom": { handwriting, pen } }.
+  people: {},
   recipes: [],
   notes: [],
   // IDs of the recipes you starred. The backend only sends your own (decision 0010).
@@ -44,6 +66,10 @@ const el = {
   loading: document.getElementById("status-loading"),
   topNav: document.getElementById("top-nav"),
   navUser: document.getElementById("nav-user"),
+  penPanel: document.getElementById("pen-panel"),
+  penPreview: document.getElementById("pen-preview"),
+  penFonts: document.getElementById("pen-fonts"),
+  penColors: document.getElementById("pen-colors"),
   menuButton: document.getElementById("btn-menu"),
   menu: document.getElementById("site-menu"),
   globalMsg: document.getElementById("global-msg"),
@@ -279,6 +305,13 @@ async function loadAllData() {
   state.recipes = data.recipes || [];
   state.notes = data.notes || [];
   state.favorites = (data.favorites || []).map((f) => String(f.recipe_id));
+  // If a name is in the People tab twice, the first row counts (Code.gs updates that one).
+  state.people = {};
+  (data.people || []).forEach((p) => {
+    const key = authorKey(p.person_name);
+    if (!state.people[key]) state.people[key] = { handwriting: p.handwriting, pen: p.pen };
+  });
+  savedPen = penFor(state.userName);
 }
 
 // --- Routing ---
@@ -298,6 +331,7 @@ function showView(viewName) {
   Object.entries(VIEWS).forEach(([name, section]) => section.classList.toggle("hidden", name !== viewName));
   el.topNav.classList.toggle("hidden", viewName === "login");
   el.navUser.textContent = state.userName;
+  applyPen();
 }
 
 function findRecipe(id) {
@@ -312,6 +346,7 @@ function enterRoute() {
   state.openLine = null;
   state.lineAuthors = {};
   closeMenu();
+  closePenPanel();
 
   if (state.flash) {
     showMessage(state.flash.text, state.flash.isError);
@@ -562,7 +597,10 @@ function lineItemRenderer(section, placed) {
     const mine = writers.find((w) => w.key === authorKey(state.userName))?.note || null;
     const writing = isOpenLine(section, index);
     const name = lineName(section, index);
-    const classes = ["line", shown ? "has-notes" : "", writing ? "is-open" : ""].filter(Boolean).join(" ");
+    // The line (its pen underline and the note beside it) is in the hand of whoever wrote the note
+    // showing, or yours while you write.
+    const penName = writing || !shown ? state.userName : shown.note.author_name;
+    const classes = ["line", shown ? "has-notes" : "", writing ? "is-open" : "", penClasses(penName)].filter(Boolean).join(" ");
     const label = mine ? `Change your note on ${name}` : `Write a note on ${name}`;
     const others = writers.filter((w) => w !== shown);
     // On wide windows, notes alternate between the right and left margins, line by line, so notes
@@ -570,7 +608,7 @@ function lineItemRenderer(section, placed) {
     const side = index % 2 ? "margin-left" : "margin-right";
     const margin = writing ? marginFormHtml(name, mine, side) : shown ? marginNoteHtml(shown.note, others, side) : "";
     return {
-      attrs: ` class="${classes}" data-line-section="${section}" data-line-index="${index}"`,
+      attrs: ` class="${classes}" data-line-section="${section}" data-line-index="${index}" data-pen="${escapeHtml(authorKey(penName))}"`,
       html:
         `<span class="line-text">${escapeHtml(text)}</span> ` +
         `<button type="button" class="line-marker" aria-expanded="${writing}" aria-label="${label}">✎</button>` +
@@ -980,6 +1018,9 @@ document.addEventListener("keydown", (e) => {
   if (menuIsOpen()) {
     closeMenu();
     el.menuButton.focus();
+  } else if (penPanelIsOpen()) {
+    closePenPanel();
+    el.navUser.focus();
   } else if (currentRoute().view === "recipe") {
     closeOpenLine();
   }
@@ -1135,6 +1176,7 @@ function closeMenu() {
 
 el.menuButton.addEventListener("click", () => {
   const opening = !menuIsOpen();
+  closePenPanel();
   el.menu.classList.toggle("hidden", !opening);
   el.menuButton.setAttribute("aria-expanded", String(opening));
 });
@@ -1150,6 +1192,141 @@ document.addEventListener("click", (e) => {
 // Tabbing out of the menu closes it too.
 el.menu.parentElement.addEventListener("focusout", (e) => {
   if (menuIsOpen() && !el.menu.parentElement.contains(e.relatedTarget)) closeMenu();
+});
+
+// --- Your handwriting ---
+// Tapping your name in the header opens a small panel: your name written in each handwriting, and
+// a row of pen colors. A choice shows at once, in the header and on your notes, and is saved in the
+// People tab so it follows you to other devices (decision 0011).
+
+// Someone's handwriting and pen: what they picked, or the default if they haven't picked (or the
+// Sheet has something the site doesn't offer).
+function penFor(name) {
+  const picked = state.people[authorKey(name)] || {};
+  return {
+    handwriting: HANDWRITINGS.some((h) => h.id === picked.handwriting) ? picked.handwriting : HANDWRITINGS[0].id,
+    pen: PENS.some((p) => p.id === picked.pen) ? picked.pen : PENS[0].id
+  };
+}
+
+function penClasses(name) {
+  const { handwriting, pen } = penFor(name);
+  return `hand-${handwriting} pen-${pen}`;
+}
+
+// Swaps an element's handwriting and pen classes for this person's, leaving its other classes.
+function setPenClasses(node, name) {
+  node.classList.remove(...PEN_CLASSES);
+  node.classList.add(...penClasses(name).split(" "));
+}
+
+// Shows your current choice everywhere it appears: the header, the panel, and your notes on the
+// open recipe. Notes are restyled in place rather than redrawn, so a note being written stays open.
+function applyPen() {
+  [el.navUser, el.penPanel, el.penPreview].forEach((node) => setPenClasses(node, state.userName));
+  const me = authorKey(state.userName);
+  el.recipeArticle.querySelectorAll("[data-pen]").forEach((node) => {
+    if (node.dataset.pen === me) setPenClasses(node, state.userName);
+  });
+  const mine = penFor(state.userName);
+  el.penPanel.querySelectorAll("input").forEach((input) => {
+    input.checked = input.value === mine[input.name];
+  });
+  spaceMarginNotes();
+}
+
+function renderPenPanel() {
+  const name = escapeHtml(state.userName);
+  const mine = penFor(state.userName);
+  el.penPreview.innerHTML = `Double the garlic! <span class="pen-preview-sig">— ${name}</span>`;
+  el.penFonts.innerHTML = HANDWRITINGS.map((h) => `
+    <label class="pen-font">
+      <input type="radio" name="handwriting" value="${h.id}"${h.id === mine.handwriting ? " checked" : ""} />
+      <span class="pen-font-sample hand-${h.id}">${name}</span>
+      <span class="pen-font-label">${h.label}</span>
+    </label>`).join("");
+  el.penColors.innerHTML = PENS.map((p) => `
+    <label class="pen-color" title="${p.label}">
+      <input type="radio" name="pen" value="${p.id}" class="visually-hidden"${p.id === mine.pen ? " checked" : ""} />
+      <span class="pen-swatch pen-${p.id}" aria-hidden="true"></span>
+      <span class="visually-hidden">${p.label}</span>
+    </label>`).join("");
+}
+
+function penPanelIsOpen() {
+  return !el.penPanel.classList.contains("hidden");
+}
+
+function closePenPanel() {
+  el.penPanel.classList.add("hidden");
+  el.navUser.setAttribute("aria-expanded", "false");
+}
+
+el.navUser.addEventListener("click", () => {
+  if (penPanelIsOpen()) {
+    closePenPanel();
+    return;
+  }
+  closeMenu();
+  renderPenPanel();
+  el.penPanel.classList.remove("hidden");
+  el.navUser.setAttribute("aria-expanded", "true");
+  el.penFonts.querySelector("input:checked")?.focus();
+});
+
+el.penPanel.addEventListener("change", (e) => {
+  if (e.target.name !== "handwriting" && e.target.name !== "pen") return;
+  state.people[authorKey(state.userName)] = { ...penFor(state.userName), [e.target.name]: e.target.value };
+  applyPen();
+  savePen();
+});
+
+// What the People tab has for you, to go back to if saving fails.
+let savedPen = null;
+let penSaving = false;
+let penChangedWhileSaving = false;
+
+// One save at a time: picks made while one is going are sent together when it finishes, so the
+// Sheet ends up with your last pick, and quickly trying a few doesn't send a request for each.
+// Both choices are sent each time. If saving fails, your handwriting goes back and says why.
+async function savePen() {
+  if (penSaving) {
+    penChangedWhileSaving = true;
+    return;
+  }
+  penSaving = true;
+  const choice = penFor(state.userName);
+  try {
+    await apiRequest("setPen", { author_name: state.userName, ...choice });
+    savedPen = choice;
+  } catch (err) {
+    if (!penChangedWhileSaving) {
+      state.people[authorKey(state.userName)] = savedPen;
+      applyPen();
+      showMessage(`Couldn’t save your handwriting. ${err.message}`, true);
+    }
+  } finally {
+    penSaving = false;
+    if (penChangedWhileSaving) {
+      penChangedWhileSaving = false;
+      savePen();
+    }
+  }
+}
+
+document.getElementById("btn-pen-done").addEventListener("click", () => {
+  closePenPanel();
+  el.navUser.focus();
+});
+
+document.addEventListener("click", (e) => {
+  if (penPanelIsOpen() && !e.target.closest("#pen-panel, #nav-user")) closePenPanel();
+});
+
+// Tabbing out of the panel closes it too. (Clicking a blank spot inside it moves focus nowhere,
+// which leaves it open.)
+el.penPanel.addEventListener("focusout", (e) => {
+  if (penPanelIsOpen() && e.relatedTarget && !el.penPanel.contains(e.relatedTarget) && e.relatedTarget !== el.navUser) closePenPanel();
 });
 
 // --- Login / Logout / Search ---
@@ -1182,7 +1359,9 @@ document.getElementById("btn-logout").addEventListener("click", () => {
   state.recipes = [];
   state.notes = [];
   state.favorites = [];
+  state.people = {};
   closeMenu();
+  closePenPanel();
   showMessage("");
   showView("login");
 });

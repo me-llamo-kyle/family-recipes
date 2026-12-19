@@ -53,6 +53,7 @@ and anything self-hosted (a server to run and update).
 
 ** Done
 
+- *2026-12-19:* your own handwriting and pen: tap your name in the header (written in your hand) to pick one of five handwritings and six pen colors. Your line notes are written in it for everyone, and it's kept in a new People tab in the Sheet, so it follows you across devices (decision 0011).
 - *2026-12-19:* favorites: a star beside each recipe's title adds it to your own list, kept in the Sheet so it follows you across devices. The list opens from a new ☰ menu in the header, which also holds Sign out (decision 0010).
 - *2026-12-18:* one note per person per line: writing on a line again replaces your note there, rewriting a note dates it now, and ~removeOlderLineNotes~ tidies up older notes already in the Sheet (decision 0009).
 - *2026-12-18:* the header (and the test banner) stays at the top of the window while scrolling. "Add a recipe" moved from the header to the recipe list, so on phones the header is one row (your name and Sign out beside the title).

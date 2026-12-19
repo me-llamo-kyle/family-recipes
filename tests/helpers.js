@@ -23,19 +23,22 @@ function sameName(a, b) {
 
 // Minimal stand-in for the Apps Script API. Mirrors the request/response shapes app.js expects.
 // `imports` maps a URL to what importRecipe returns ({ recipe, complete } or { error }).
+const HANDWRITINGS = ["caveat", "kalam", "patrick", "apple", "nanum"];
+const PENS = ["blue", "black", "sepia", "red", "green", "purple"];
 const comparableLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
 function createFakeBackend(seed = {}, imports = {}) {
-  const db = { recipes: [], notes: [], favorites: [], ...structuredClone(seed) };
+  const db = { recipes: [], notes: [], favorites: [], people: [], ...structuredClone(seed) };
   let nextId = 1;
   const id = (prefix) => `${prefix}-new${nextId++}`;
 
   const handlers = {
-    // Like Code.gs: everyone's recipes and notes, but only your own favorites.
+    // Like Code.gs: everyone's recipes, notes and handwriting, but only your own favorites.
     fetchData: (b) => structuredClone({
       recipes: db.recipes,
       notes: db.notes,
-      favorites: db.favorites.filter((f) => sameName(f.person_name, b.author_name ?? ""))
+      favorites: db.favorites.filter((f) => sameName(f.person_name, b.author_name ?? "")),
+      people: db.people
     }),
 
     addRecipe: (b) => {
@@ -94,6 +97,18 @@ function createFakeBackend(seed = {}, imports = {}) {
       return { recipe_id: b.recipe_id, favorite: b.favorite === true };
     },
 
+    // Like Code.gs: updates the person's row (any capitalization), or adds one.
+    setPen: (b) => {
+      const person_name = String(b.author_name ?? "").trim();
+      if (!person_name) return { ok: false, error: "Missing your name. Try signing out and back in." };
+      if (!HANDWRITINGS.includes(b.handwriting) || !PENS.includes(b.pen)) return { ok: false, error: "That handwriting or pen isn't one of the choices." };
+      const person = { person_name, handwriting: b.handwriting, pen: b.pen, timestamp: new Date().toISOString() };
+      const existing = db.people.find((p) => sameName(p.person_name, person_name));
+      if (existing) Object.assign(existing, person, { person_name: existing.person_name });
+      else db.people.push(person);
+      return { person: structuredClone(existing || person) };
+    },
+
     deleteNote: (b) => {
       db.notes = db.notes.filter((n) => n.note_id !== b.note_id);
       return {};
@@ -106,7 +121,7 @@ function createFakeBackend(seed = {}, imports = {}) {
 /**
  * Boots the app in jsdom.
  * @param {object} opts
- * @param {object} [opts.seed] initial backend data ({ recipes, notes, favorites })
+ * @param {object} [opts.seed] initial backend data ({ recipes, notes, favorites, people })
  * @param {object} [opts.imports] canned importRecipe results by URL
  * @param {boolean} [opts.loggedIn=true] pre-store a user name + access key so the app skips the login screen
  * @param {string} [opts.userName="Kyle"]

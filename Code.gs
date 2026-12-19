@@ -22,6 +22,11 @@ const NOTE_COLUMNS = ["note_id", "recipe_id", "timestamp", "author_name", "note_
 const NOTE_SECTIONS = ["", "ingredients", "steps"];
 // One row per person per favorite recipe (docs/decisions/0010).
 const FAVORITE_COLUMNS = ["recipe_id", "person_name", "timestamp"];
+// One row per person: the handwriting and pen color their notes are written in (docs/decisions/0011).
+const PEOPLE_COLUMNS = ["person_name", "handwriting", "pen", "timestamp"];
+// The choices the site offers; app.js and style.css have the same lists.
+const HANDWRITINGS = ["caveat", "kalam", "patrick", "apple", "nanum"];
+const PENS = ["blue", "black", "sepia", "red", "green", "purple"];
 
 // Fields a person can fill in or edit; the rest are set by the server.
 const EDITABLE_RECIPE_FIELDS = [
@@ -29,11 +34,11 @@ const EDITABLE_RECIPE_FIELDS = [
 ];
 
 // Run this from the Apps Script editor (choose setupSheets, then Run) to create the Recipes,
-// Notes and Favorites tabs with their header rows. Run it again after an update adds columns or
+// Notes, Favorites and People tabs with their header rows. Run it again after an update adds columns or
 // tabs: it fills in any blank header cells and leaves everything else alone.
 function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS], ["Favorites", FAVORITE_COLUMNS]].forEach(function (pair) {
+  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS], ["Favorites", FAVORITE_COLUMNS], ["People", PEOPLE_COLUMNS]].forEach(function (pair) {
     const sheet = ss.getSheetByName(pair[0]) || ss.insertSheet(pair[0]);
     const header = sheet.getLastRow() ? sheet.getDataRange().getValues()[0] : [];
     pair[1].forEach(function (name, i) {
@@ -179,16 +184,30 @@ function readNotes(ss) {
   return notes;
 }
 
-// The Favorites tab, created with its header row if it isn't there yet, so favorites work even
-// before setupSheets has been run after the update that added them.
-function favoritesSheet(ss) {
-  let sheet = ss.getSheetByName("Favorites");
+// A tab, created with its header row if it isn't there yet, so a feature that adds a tab works
+// even before setupSheets has been run after the update.
+function sheetWithHeader(ss, name, columns) {
+  let sheet = ss.getSheetByName(name);
   if (!sheet) {
-    sheet = ss.insertSheet("Favorites");
-    writeRow(sheet, 1, FAVORITE_COLUMNS);
+    sheet = ss.insertSheet(name);
+    writeRow(sheet, 1, columns);
     sheet.setFrozenRows(1);
   }
   return sheet;
+}
+
+// Everyone's handwriting and pen, so each note can be shown in its writer's hand. If a name is
+// in the tab twice (say, typed in by hand), the site uses the first row, which setPen updates.
+function readPeople(ss) {
+  const sheet = ss.getSheetByName("People");
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  const people = [];
+  for (let i = 1; i < rows.length; i++) {
+    const person = rowToObject(rows[i], PEOPLE_COLUMNS);
+    if (person.person_name.trim()) people.push(person);
+  }
+  return people;
 }
 
 // One person's favorites. Names match ignoring capitalization, as everywhere else.
@@ -263,7 +282,8 @@ function doPost(e) {
         ok: true,
         recipes: readRecipes(ss),
         notes: readNotes(ss),
-        favorites: readFavorites(ss, payload.author_name)
+        favorites: readFavorites(ss, payload.author_name),
+        people: readPeople(ss)
       });
     }
 
@@ -399,7 +419,7 @@ function doPost(e) {
           return jsonResponse({ ok: false, error: "Missing which recipe." });
         }
 
-        const sheet = favoritesSheet(ss);
+        const sheet = sheetWithHeader(ss, "Favorites", FAVORITE_COLUMNS);
         const rows = findFavoriteRows(sheet, recipe_id, person_name);
         if (favorite && !rows.length) {
           if (!findRowById(ss.getSheetByName("Recipes"), recipe_id)) {
@@ -414,6 +434,36 @@ function doPost(e) {
           });
         }
         return jsonResponse({ ok: true, recipe_id: recipe_id, favorite: favorite });
+      }
+
+      // Saves the handwriting and pen color someone's notes are written in. Both are sent every
+      // time, so the row always matches what the person last picked.
+      if (action === "setPen") {
+        const person = {
+          person_name: String(payload.author_name || "").trim(),
+          handwriting: String(payload.handwriting || ""),
+          pen: String(payload.pen || ""),
+          timestamp: new Date().toISOString()
+        };
+        if (!person.person_name) {
+          return jsonResponse({ ok: false, error: "Missing your name. Try signing out and back in." });
+        }
+        if (HANDWRITINGS.indexOf(person.handwriting) === -1 || PENS.indexOf(person.pen) === -1) {
+          return jsonResponse({ ok: false, error: "That handwriting or pen isn't one of the choices." });
+        }
+
+        const sheet = sheetWithHeader(ss, "People", PEOPLE_COLUMNS);
+        const rows = sheet.getDataRange().getValues();
+        for (let i = 1; i < rows.length; i++) {
+          if (sameName(rows[i][0], person.person_name)) {
+            // Keep the name as first written; only the choices and the date change.
+            person.person_name = cellText(rows[i][0]);
+            writeRow(sheet, i + 1, PEOPLE_COLUMNS.map(function (c) { return person[c]; }));
+            return jsonResponse({ ok: true, person: person });
+          }
+        }
+        appendTextRow(sheet, PEOPLE_COLUMNS.map(function (c) { return person[c]; }));
+        return jsonResponse({ ok: true, person: person });
       }
 
       return jsonResponse({ ok: false, error: "Unknown action." });

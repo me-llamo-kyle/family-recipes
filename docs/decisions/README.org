@@ -30,8 +30,9 @@ the options that were considered and turned down.
 | [[file:0003-typography-and-look.org][0003]] | Typography and look | Accepted |
 | [[file:0004-recipe-text-format.org][0004]] | Store ingredients and steps as plain lines of text | Accepted |
 | [[file:0005-notes-on-lines.org][0005]] | Notes on single ingredients and steps | Accepted (look changed by 0006) |
-| [[file:0006-handwritten-margin-notes.org][0006]] | Line notes look handwritten in the margin | Accepted (changed by 0007) |
+| [[file:0006-handwritten-margin-notes.org][0006]] | Line notes look handwritten in the margin | Accepted (changed by 0007, 0011) |
 | [[file:0007-one-note-per-line-always-showing.org][0007]] | One note per line, always showing, like ink in the margin | Accepted (changed by 0008, 0009) |
 | [[file:0008-notes-alternate-margins.org][0008]] | Line notes alternate between the left and right margins | Accepted |
 | [[file:0009-one-note-per-person-per-line.org][0009]] | One note per person per line | Accepted |
 | [[file:0010-favorites-per-person-in-the-sheet.org][0010]] | Favorites, per person, in the Sheet | Accepted |
+| [[file:0011-your-own-handwriting-and-pen.org][0011]] | Your own handwriting and pen color | Accepted |
