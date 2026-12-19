@@ -26,12 +26,17 @@ function sameName(a, b) {
 const comparableLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
 function createFakeBackend(seed = {}, imports = {}) {
-  const db = { recipes: [], notes: [], ...structuredClone(seed) };
+  const db = { recipes: [], notes: [], favorites: [], ...structuredClone(seed) };
   let nextId = 1;
   const id = (prefix) => `${prefix}-new${nextId++}`;
 
   const handlers = {
-    fetchData: () => structuredClone(db),
+    // Like Code.gs: everyone's recipes and notes, but only your own favorites.
+    fetchData: (b) => structuredClone({
+      recipes: db.recipes,
+      notes: db.notes,
+      favorites: db.favorites.filter((f) => sameName(f.person_name, b.author_name ?? ""))
+    }),
 
     addRecipe: (b) => {
       const recipe = { ...b.recipe, recipe_id: id("r"), added_by: b.author_name, timestamp: new Date().toISOString() };
@@ -78,6 +83,17 @@ function createFakeBackend(seed = {}, imports = {}) {
       return { note: structuredClone(note) };
     },
 
+    setFavorite: (b) => {
+      if (!String(b.author_name ?? "").trim()) return { ok: false, error: "Missing your name. Try signing out and back in." };
+      const mine = (f) => f.recipe_id === b.recipe_id && sameName(f.person_name, b.author_name);
+      if (b.favorite === true && !db.favorites.some(mine)) {
+        if (!db.recipes.some((r) => r.recipe_id === b.recipe_id)) return { ok: false, error: "Recipe not found. It may have been deleted." };
+        db.favorites.push({ recipe_id: b.recipe_id, person_name: b.author_name.trim(), timestamp: new Date().toISOString() });
+      }
+      if (b.favorite !== true) db.favorites = db.favorites.filter((f) => !mine(f));
+      return { recipe_id: b.recipe_id, favorite: b.favorite === true };
+    },
+
     deleteNote: (b) => {
       db.notes = db.notes.filter((n) => n.note_id !== b.note_id);
       return {};
@@ -90,7 +106,7 @@ function createFakeBackend(seed = {}, imports = {}) {
 /**
  * Boots the app in jsdom.
  * @param {object} opts
- * @param {object} [opts.seed] initial backend data ({ recipes, notes })
+ * @param {object} [opts.seed] initial backend data ({ recipes, notes, favorites })
  * @param {object} [opts.imports] canned importRecipe results by URL
  * @param {boolean} [opts.loggedIn=true] pre-store a user name + access key so the app skips the login screen
  * @param {string} [opts.userName="Kyle"]
@@ -173,7 +189,7 @@ async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", late
     },
 
     visibleView() {
-      return ["login-view", "list-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
+      return ["login-view", "list-view", "favorites-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
     },
 
     message: () => (app.$("#global-msg").classList.contains("hidden") ? "" : app.$("#global-msg").textContent),

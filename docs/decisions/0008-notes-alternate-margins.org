@@ -1,17 +1,17 @@
-# 0008. Line notes alternate between the left and right margins
+* 0008. Line notes alternate between the left and right margins
 
-- **Status:** Accepted
-- **Date:** 2026-12-18
+- *Status:* Accepted
+- *Date:* 2026-12-18
 
-## Context
+** Context
 
 0007 puts every line's note in the right margin on wide windows (1300px and up). When neighbouring
 lines both have notes, the lower note gets pushed down to clear the one above, so it ends up beside
 the wrong line. The left margin sat empty.
 
-## Decision
+** Decision
 
-- **Notes alternate sides by line position:** notes on the 1st, 3rd, 5th… ingredient or step go in
+- *Notes alternate sides by line position:* notes on the 1st, 3rd, 5th… ingredient or step go in
   the right margin; on the 2nd, 4th, 6th… in the left. Neighbouring lines always land on opposite
   sides.
 - Left-margin notes sit past the bullets and step numbers and are right-aligned, so they hug the
@@ -21,13 +21,13 @@ the wrong line. The left margin sat empty.
   before, now counted per margin.
 - Narrower windows and phones are unchanged: notes go under their lines.
 
-## Alternatives considered
+** Alternatives considered
 
-- **Alternate in page order among lines that have notes** (first note right, second left, and so on).
+- *Alternate in page order among lines that have notes* (first note right, second left, and so on).
   This packs notes best, but adding or erasing a note flips every note below it to the other side,
   and starting to write on a line would rearrange the page while you write.
 
-## Consequences
+** Consequences
 
 - Notes never change sides when someone writes or erases one.
 - Notes on lines two apart (e.g. steps 1 and 3) share a margin, so a long note can still push

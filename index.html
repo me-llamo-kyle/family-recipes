@@ -22,7 +22,15 @@
         <span id="status-loading" class="loading hidden" aria-live="polite">Loading…</span>
         <nav id="top-nav" class="top-nav hidden">
           <span class="signed-in"><span class="signed-in-label">Signed in as </span><span id="nav-user"></span></span>
-          <button type="button" id="btn-logout" class="link-button">Sign out</button>
+          <div class="menu">
+            <button type="button" id="btn-menu" class="menu-button" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            </button>
+            <ul id="site-menu" class="menu-list hidden">
+              <li><a href="#/favorites">Favorites</a></li>
+              <li><button type="button" id="btn-logout">Sign out</button></li>
+            </ul>
+          </div>
         </nav>
       </div>
     </header>
@@ -57,6 +65,13 @@
       </div>
       <p id="list-summary" class="quiet"></p>
       <div id="recipe-list"></div>
+    </section>
+
+    <!-- VIEW 2b: YOUR FAVORITES (opened from the header menu) -->
+    <section id="favorites-view" class="hidden">
+      <h1>Your favorites</h1>
+      <p id="favorites-summary" class="quiet"></p>
+      <div id="favorites-list"></div>
     </section>
 
     <!-- VIEW 3: ONE RECIPE -->

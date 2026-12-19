@@ -87,12 +87,212 @@ describe("login", () => {
     assert.match(app.$("#recipe-article h1").textContent, /Apple Pie/);
   });
 
-  test("signing out forgets the key but keeps the name", async () => {
+  test("signing out (from the header menu) forgets the key but keeps the name", async () => {
     app = await loadApp({ seed: seed() });
+    app.$("#btn-menu").click();
     app.$("#btn-logout").click();
     assert.equal(app.visibleView(), "login-view");
+    assert.ok(app.$("#site-menu").classList.contains("hidden"));
     assert.equal(app.window.localStorage.getItem("rb_access_key"), null);
     assert.equal(app.window.localStorage.getItem("rb_user_name"), "Kyle");
+  });
+});
+
+describe("header menu", () => {
+  const isOpen = () => !app.$("#site-menu").classList.contains("hidden");
+
+  test("the ☰ button opens and closes a menu with Favorites and Sign out", async () => {
+    app = await loadApp({ seed: seed() });
+    const button = app.$("#btn-menu");
+    assert.ok(!isOpen());
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+    assert.equal(button.getAttribute("aria-label"), "Menu");
+
+    button.click();
+    assert.ok(isOpen());
+    assert.equal(button.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(app.$$("#site-menu li").map((li) => li.textContent.trim()), ["Favorites", "Sign out"]);
+
+    button.click();
+    assert.ok(!isOpen());
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+  });
+
+  test("Sign out is only in the menu", async () => {
+    app = await loadApp({ seed: seed() });
+    const signOut = app.$$(".site-top button, .site-top a").filter((b) => b.textContent.trim() === "Sign out");
+    assert.equal(signOut.length, 1);
+    assert.ok(signOut[0].closest("#site-menu"));
+  });
+
+  test("clicking elsewhere or pressing Escape closes it, and Escape puts focus back on the button", async () => {
+    app = await loadApp({ seed: seed() });
+    app.$("#btn-menu").click();
+    app.$("#list-summary").click();
+    assert.ok(!isOpen());
+
+    app.$("#btn-menu").click();
+    app.document.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: "Escape" }));
+    assert.ok(!isOpen());
+    assert.equal(app.document.activeElement, app.$("#btn-menu"));
+  });
+
+  test("choosing Favorites opens your favorites and closes the menu", async () => {
+    app = await loadApp({ seed: seed() });
+    app.$("#btn-menu").click();
+    const link = app.$('#site-menu a[href="#/favorites"]');
+    link.click();
+    await app.go(link.getAttribute("href"));
+    assert.equal(app.visibleView(), "favorites-view");
+    assert.ok(!isOpen());
+  });
+
+  test("going back or forward closes it", async () => {
+    app = await loadApp({ seed: seed() });
+    app.$("#btn-menu").click();
+    await app.go("#/recipe/r2");
+    assert.ok(!isOpen());
+  });
+});
+
+describe("favorites", () => {
+  const withFavorites = (...favorites) => ({ ...seed(), favorites });
+  const fav = (recipe_id, person_name = "Kyle") => ({ recipe_id, person_name, timestamp: "2026-11-05T12:00:00.000Z" });
+  const star = () => app.$("#recipe-article .star-button");
+  const favoriteTitles = () => app.$$("#favorites-list a").map((a) => a.textContent);
+
+  test("the list shows your favorites (any capitalization), but not other people's", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r3", "kyle"), fav("r1"), fav("r2", "Alex")) });
+    assert.equal(app.callsTo("fetchData")[0].author_name, "Kyle");
+    await app.go("#/favorites");
+    assert.equal(app.visibleView(), "favorites-view");
+    assert.deepEqual(favoriteTitles(), ["Brownies", "Lasagna"]);
+    assert.equal(app.$("#favorites-summary").textContent, "2 recipes");
+    assert.equal(app.$("#favorites-list a").getAttribute("href"), "#/recipe/r3");
+  });
+
+  test("the list is grouped by category like the recipe list, with comment and note counts but no stars", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r4"), fav("r1"), fav("r3"), fav("r2")) });
+    await app.go("#/favorites");
+    assert.deepEqual(app.$$("#favorites-list .category-heading").map((h) => h.textContent), ["dessert", "Dinner", "Other"]);
+    assert.deepEqual(favoriteTitles(), ["Apple Pie", "Brownies", "Lasagna", "Mystery Stew"]);
+    const lasagna = app.$$("#favorites-list li").find((li) => li.textContent.includes("Lasagna"));
+    assert.match(lasagna.textContent, /· 2 comments$/);
+    assert.equal(app.$("#favorites-list .favorite-mark"), null);
+  });
+
+  test("with no favorites yet, the list says how to add one", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/favorites");
+    assert.deepEqual(favoriteTitles(), []);
+    assert.match(app.$("#favorites-summary").textContent, /Nothing here yet. Tap the star/);
+  });
+
+  test("a favorite whose recipe was deleted is left out", async () => {
+    app = await loadApp({ seed: withFavorites(fav("gone"), fav("r2")) });
+    await app.go("#/favorites");
+    assert.deepEqual(favoriteTitles(), ["Apple Pie"]);
+  });
+
+  test("your favorites get a star in the recipe list", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r1"), fav("r2", "Alex")) });
+    const marked = app.$$("#recipe-list li").filter((li) => li.querySelector(".favorite-mark")).map((li) => li.querySelector("a").textContent);
+    assert.deepEqual(marked, ["Lasagna"]);
+    assert.match(app.$(".favorite-mark").getAttribute("aria-label"), /favorite/);
+  });
+
+  test("the star beside a recipe's title shows whether it's a favorite", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r1")) });
+    await app.go("#/recipe/r1");
+    assert.ok(star().closest(".title-row").querySelector("h1"));
+    assert.equal(star().getAttribute("aria-pressed"), "true");
+    assert.equal(star().getAttribute("aria-label"), "Favorite");
+    assert.match(star().title, /Remove/);
+    await app.go("#/recipe/r2");
+    assert.equal(star().getAttribute("aria-pressed"), "false");
+    assert.match(star().title, /Add/);
+  });
+
+  test("tapping the star adds the recipe at once, saves it once, and it shows in the list", async () => {
+    app = await loadApp({ seed: seed(), latency: 20 });
+    await app.go("#/recipe/r2");
+    star().focus();
+    star().click();
+    star().click();
+    assert.equal(star().getAttribute("aria-pressed"), "true", "the star fills before the save finishes");
+    assert.ok(star().classList.contains("is-on"));
+    await app.settle();
+
+    assert.equal(app.callsTo("setFavorite").length, 1);
+    assert.deepEqual(
+      (({ recipe_id, author_name, favorite }) => ({ recipe_id, author_name, favorite }))(app.callsTo("setFavorite")[0]),
+      { recipe_id: "r2", author_name: "Kyle", favorite: true }
+    );
+    assert.equal(app.document.activeElement, star(), "focus stays on the star");
+    assert.match(app.message(), /Added to your favorites. See them all/);
+    assert.equal(app.$("#global-msg a").getAttribute("href"), "#/favorites");
+
+    await app.go("#/favorites");
+    assert.deepEqual(favoriteTitles(), ["Apple Pie"]);
+  });
+
+  test("tapping a filled star removes the recipe", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r1")) });
+    await app.go("#/recipe/r1");
+    star().click();
+    await app.settle();
+    assert.equal(star().getAttribute("aria-pressed"), "false");
+    assert.equal(app.callsTo("setFavorite")[0].favorite, false);
+    assert.deepEqual(app.backend.db.favorites, []);
+    assert.match(app.message(), /Removed from your favorites/);
+
+    await app.go("#/favorites");
+    assert.deepEqual(favoriteTitles(), []);
+  });
+
+  test("starring doesn't redraw the recipe, so a note being written stays open", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    app.$('[data-line-section="steps"][data-line-index="1"] .line-text').click();
+    app.$("#line-note-text").value = "half-written";
+    star().click();
+    await app.settle();
+    assert.equal(app.$("#line-note-text").value, "half-written");
+  });
+
+  test("if saving fails, the star goes back and the reason shows", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r2");
+    app.backend.db.recipes = app.backend.db.recipes.filter((r) => r.recipe_id !== "r2");
+    star().click();
+    await app.settle();
+    assert.equal(star().getAttribute("aria-pressed"), "false");
+    assert.match(app.message(), /Recipe not found/);
+    assert.deepEqual([...app.state.favorites], []);
+  });
+
+  test("if you leave the recipe before a failed save finishes, the next recipe's star isn't touched", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r3")), latency: 20 });
+    await app.go("#/recipe/r2");
+    app.backend.db.recipes = app.backend.db.recipes.filter((r) => r.recipe_id !== "r2");
+    star().click();
+    app.window.location.hash = "#/recipe/r3";
+    await app.settle();
+    assert.equal(star().getAttribute("aria-pressed"), "true");
+    assert.deepEqual([...app.state.favorites], ["r3"]);
+  });
+
+  test("signing in as someone else shows their favorites, not the last person's", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r1"), fav("r2", "Alex")) });
+    app.$("#btn-menu").click();
+    app.$("#btn-logout").click();
+    assert.deepEqual([...app.state.favorites], []);
+    app.$("#login-name").value = "Alex";
+    app.$("#login-key").value = ACCESS_KEY;
+    app.submit(app.$("#login-form"));
+    await app.settle();
+    await app.go("#/favorites");
+    assert.deepEqual(favoriteTitles(), ["Apple Pie"]);
   });
 });
 
@@ -124,8 +324,8 @@ describe("loading", () => {
 });
 
 describe("recipe list", () => {
-  const headings = () => app.$$(".category-heading").map((h) => h.textContent);
-  const titles = () => app.$$(".recipe-list a").map((a) => a.textContent);
+  const headings = () => app.$$("#recipe-list .category-heading").map((h) => h.textContent);
+  const titles = () => app.$$("#recipe-list a").map((a) => a.textContent);
 
   test("groups by category ignoring capitalization, with uncategorized recipes last", async () => {
     app = await loadApp({ seed: seed() });
@@ -136,7 +336,7 @@ describe("recipe list", () => {
 
   test("shows how many comments and line notes each recipe has", async () => {
     app = await loadApp({ seed: lineSeed() });
-    const row = (title) => app.$$(".recipe-list li").find((li) => li.textContent.includes(title)).textContent;
+    const row = (title) => app.$$("#recipe-list li").find((li) => li.textContent.includes(title)).textContent;
     assert.match(row("Lasagna"), /· 2 comments · 4 notes$/);
     assert.doesNotMatch(row("Apple Pie"), /comment|note/);
   });

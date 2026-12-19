@@ -1,0 +1,52 @@
+* 0010. Favorites, per person, in the Sheet
+
+- *Status:* Accepted
+- *Date:* 2026-12-19
+
+** Context
+
+People want to keep a short list of the recipes they make most (or want to try), separate from
+the whole book. The family signs in with a shared password and their own name (decision 0001), so
+"person" means the name they signed in with, as it does for notes. Many people use the site on both
+a phone and a computer.
+
+** Decision
+
+- *Favorites live in the Sheet,* on a new ~Favorites~ tab with one row per person per recipe:
+  ~recipe_id~, ~person_name~, ~timestamp~. Names match ignoring capitalization, as for notes.
+- *~fetchData~ returns only your own favorites.* The site sends your name with it; everyone's
+  recipes and notes come back as before.
+- *~setFavorite~ says which way,* ~favorite: true~ or ~false~, rather than toggling. Repeating it
+  (a double tap, or two devices) changes nothing, and the Sheet never gets two rows for the same
+  person and recipe. Unstarring removes the row.
+- *The Favorites tab makes itself* the first time someone stars a recipe, so favorites work
+  even before ~setupSheets~ has been run; ~setupSheets~ creates it too.
+- *On the site:* a star button beside each recipe's title, filled in the accent color when it's
+  one of yours. It changes as soon as it's tapped and changes back if saving fails. Your favorites
+  get a small star in the recipe list. The list of them (~#/favorites~) is grouped by category
+  like the recipe list and opens from a new ☰ menu in the header, which also holds Sign out.
+
+** Alternatives considered
+
+- *~localStorage~.* No backend change, and instant, but favorites would be per device: star a
+  recipe on the computer and it's not on your phone in the kitchen.
+- *A ~favorited_by~ column on Recipes* listing names. No new tab, but every star rewrites a recipe
+  row (racing with edits), and reading one person's list means parsing every row.
+- *Return everyone's favorites.* Would allow "Mom's favorites" later, but nothing needs it yet; it's
+  a one-line change in ~fetchData~ if it ever does.
+- *Stars you can tap in the recipe list.* Quicker, but a column of outline stars clutters the
+  list, and on phones a star next to each link is easy to hit by mistake. The list shows which
+  ones are favorites; starring happens on the recipe page.
+- *Sign out and Favorites as plain header links.* Fine on a wide window, but on phones the header
+  is one row (title, your name, one control) and two links don't fit well. A menu also leaves room
+  for later items.
+
+** Consequences
+
+- One new tab. After deploying, run ~setupSheets~ once in each Apps Script project (optional, since
+  the tab appears on first use, but it keeps the header in the same place as the others).
+- Favorites belong to a name: signing in as "Mom" on one device and "Mum" on another gives two lists,
+  just as it does for notes.
+- Deleting a recipe row leaves its favorites rows behind; the site ignores them.
+- Older copies of the site (an open tab from before the update) don't send a name with
+  ~fetchData~; they just get no favorites back.
