@@ -58,7 +58,7 @@ npm run deploy:prod            # same for the real one; asks for confirmation
 - Match the surrounding code: plain DOM JavaScript, a small `state` object, HTML built with
   template strings, and **everything from the Sheet passed through `escapeHtml`**. Only
   `http(s)` links become `href`/`src` (`isWebUrl`).
-- Pages are hash routes (`#/`, `#/recipe/<id>`, `#/new`, `#/edit/<id>`) so the phone's back button works.
+- Pages are hash routes (`#/`, `#/favorites`, `#/recipe/<id>`, `#/new`, `#/edit/<id>`) so the phone's back button works.
 - `Code.gs` runs on Apps Script's V8 runtime: keep to the style already there (`function`, `const`,
   no `?.` or `??`, which haven't been verified on Apps Script). Write rows with `writeRow` /
   `appendTextRow`, which store everything as plain text. Otherwise Sheets turns `4/6` into a date

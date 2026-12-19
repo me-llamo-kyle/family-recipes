@@ -7,24 +7,22 @@ Ideas and plans. When something here gets built and involves a real choice, reco
 
 Agreed ideas, not built yet:
 
-- *Ratings or "made it" counts.* Let people mark that they cooked a recipe (and maybe rate it),
-  and show the count on the list. Probably a new ~Ratings~ tab like the book club's ~Reviews~:
-  one row per person per recipe.
-- *Favorites / want to try.* A personal list per person. It could live in the Sheet (so it follows
-  you across devices) or in ~localStorage~ (simpler, but per device).
-- *Print-friendly recipe page.* ~@media print~ styles: hide the header, notes form and buttons;
-  keep the photo small; fit on one page where possible.
+- Keep the screen awake while a recipe is open (Screen Wake Lock API), for cooking.
+- Photo thumbnails on the recipe list.
+- Delete a recipe from the site. For now, delete the row in the Sheet.
 
 ** Ideas
 
 Unsorted, not agreed yet:
 
+- *Print-friendly recipe page.* ~@media print~ styles: hide the header, notes form and buttons;
+  keep the photo small; fit on one page where possible.
+- *Ratings or "made it" counts.* Let people mark that they cooked a recipe (and maybe rate it),
+  and show the count on the list. Probably a new ~Ratings~ tab like the book club's ~Reviews~:
+  one row per person per recipe.
 - *Bookmarklet import* for sites that block Google's servers (see decision 0002), if that turns
   out to be common.
-- Photo thumbnails on the recipe list.
-- Delete a recipe from the site. For now, delete the row in the Sheet.
 - Show who last edited a recipe and when.
-- Keep the screen awake while a recipe is open (Screen Wake Lock API), for cooking.
 - Tap to check off ingredients and steps while cooking.
 - Scale servings (needs ingredient quantities parsed out of the text; see decision 0004).
 - Upload your own photos. They'd need storage, e.g. Google Drive through Apps Script.
@@ -55,6 +53,7 @@ and anything self-hosted (a server to run and update).
 
 ** Done
 
+- *2026-12-19:* favorites: a star beside each recipe's title adds it to your own list, kept in the Sheet so it follows you across devices. The list opens from a new ☰ menu in the header, which also holds Sign out (decision 0010).
 - *2026-12-18:* one note per person per line: writing on a line again replaces your note there, rewriting a note dates it now, and ~removeOlderLineNotes~ tidies up older notes already in the Sheet (decision 0009).
 - *2026-12-18:* the header (and the test banner) stays at the top of the window while scrolling. "Add a recipe" moved from the header to the recipe list, so on phones the header is one row (your name and Sign out beside the title).
 - *2026-12-18:* on wide windows, line notes alternate between the left and right margins (decision 0008).

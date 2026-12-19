@@ -34,3 +34,4 @@ the options that were considered and turned down.
 | [[file:0007-one-note-per-line-always-showing.org][0007]] | One note per line, always showing, like ink in the margin | Accepted (changed by 0008, 0009) |
 | [[file:0008-notes-alternate-margins.org][0008]] | Line notes alternate between the left and right margins | Accepted |
 | [[file:0009-one-note-per-person-per-line.org][0009]] | One note per person per line | Accepted |
+| [[file:0010-favorites-per-person-in-the-sheet.org][0010]] | Favorites, per person, in the Sheet | Accepted |

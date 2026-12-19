@@ -20,6 +20,8 @@ const state = {
   userName: localStorage.getItem(STORAGE_NAME) || "",
   recipes: [],
   notes: [],
+  // IDs of the recipes you starred. The backend only sends your own (decision 0010).
+  favorites: [],
   search: "",
   editingNoteId: null,
   confirmDeleteNoteId: null,
@@ -42,6 +44,8 @@ const el = {
   loading: document.getElementById("status-loading"),
   topNav: document.getElementById("top-nav"),
   navUser: document.getElementById("nav-user"),
+  menuButton: document.getElementById("btn-menu"),
+  menu: document.getElementById("site-menu"),
   globalMsg: document.getElementById("global-msg"),
 
   loginView: document.getElementById("login-view"),
@@ -53,6 +57,10 @@ const el = {
   search: document.getElementById("search"),
   listSummary: document.getElementById("list-summary"),
   recipeList: document.getElementById("recipe-list"),
+
+  favoritesView: document.getElementById("favorites-view"),
+  favoritesSummary: document.getElementById("favorites-summary"),
+  favoritesList: document.getElementById("favorites-list"),
 
   recipeView: document.getElementById("recipe-view"),
   recipeArticle: document.getElementById("recipe-article"),
@@ -82,7 +90,7 @@ const el = {
   }
 };
 
-const VIEWS = { login: el.loginView, list: el.listView, recipe: el.recipeView, form: el.formView };
+const VIEWS = { login: el.loginView, list: el.listView, favorites: el.favoritesView, recipe: el.recipeView, form: el.formView };
 
 // --- Helpers ---
 let loadingCount = 0;
@@ -267,20 +275,22 @@ async function apiRequest(action, data = {}) {
 }
 
 async function loadAllData() {
-  const data = await apiRequest("fetchData");
+  const data = await apiRequest("fetchData", { author_name: state.userName });
   state.recipes = data.recipes || [];
   state.notes = data.notes || [];
+  state.favorites = (data.favorites || []).map((f) => String(f.recipe_id));
 }
 
 // --- Routing ---
-// The page address says what to show (#/, #/recipe/<id>, #/new, #/edit/<id>), so the phone's
-// back button works and a recipe link can be shared.
+// The page address says what to show (#/, #/favorites, #/recipe/<id>, #/new, #/edit/<id>), so
+// the phone's back button works and a recipe link can be shared.
 function currentRoute() {
   const [page, rawId] = location.hash.replace(/^#\/?/, "").split("/");
   const id = rawId ? decodeURIComponent(rawId) : null;
   if (page === "recipe" && id) return { view: "recipe", id };
   if (page === "edit" && id) return { view: "form", id };
   if (page === "new") return { view: "form", id: null };
+  if (page === "favorites") return { view: "favorites", id: null };
   return { view: "list", id: null };
 }
 
@@ -301,6 +311,7 @@ function enterRoute() {
   state.confirmDeleteNoteId = null;
   state.openLine = null;
   state.lineAuthors = {};
+  closeMenu();
 
   if (state.flash) {
     showMessage(state.flash.text, state.flash.isError);
@@ -330,6 +341,11 @@ function render() {
   }
   if (route.view === "form") {
     showView("form");
+    return;
+  }
+  if (route.view === "favorites") {
+    showView("favorites");
+    renderFavorites();
     return;
   }
   showView("list");
@@ -370,10 +386,16 @@ function renderList() {
     el.listSummary.textContent = total === 1 ? "1 recipe" : `${total} recipes`;
   }
 
-  // Group by category; recipes without one go last under "Other".
+  el.recipeList.innerHTML = recipesByCategoryHtml(matches, { markFavorites: true });
+}
+
+// Recipes grouped by category, categories A–Z with recipes without one last under "Other", and
+// titles A–Z within each. Used by the recipe list and the favorites list. Each recipe shows how
+// many comments and notes it has, and with `markFavorites`, a small star if it's one of yours.
+function recipesByCategoryHtml(recipes, { markFavorites = false } = {}) {
   const labels = categoryLabels();
   const groups = new Map();
-  matches.forEach((r) => {
+  recipes.forEach((r) => {
     const key = String(r.category ?? "").trim().toLowerCase();
     if (!groups.has(key)) groups.set(key, { name: labels.get(key) || "Other", recipes: [] });
     groups.get(key).recipes.push(r);
@@ -382,7 +404,7 @@ function renderList() {
     .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
     .map(([, g]) => g);
 
-  el.recipeList.innerHTML = sorted
+  return sorted
     .map((group) => {
       const items = group.recipes
         .sort((a, b) => a.title.localeCompare(b.title))
@@ -395,12 +417,78 @@ function renderList() {
             lineNotes ? `${lineNotes} ${lineNotes === 1 ? "note" : "notes"}` : ""
           ].filter(Boolean);
           const countText = counts.map((c) => ` <span class="quiet">· ${c}</span>`).join("");
-          return `<li><a href="${recipeHref(r.recipe_id)}">${escapeHtml(r.title)}</a>${countText}</li>`;
+          const mark = markFavorites && isFavorite(r.recipe_id) ? ` ${favoriteMarkHtml()}` : "";
+          return `<li><a href="${recipeHref(r.recipe_id)}">${escapeHtml(r.title)}</a>${mark}${countText}</li>`;
         })
         .join("");
       return `<h2 class="category-heading">${escapeHtml(group.name)}</h2><ul class="recipe-list">${items}</ul>`;
     })
     .join("");
+}
+
+// --- Favorites ---
+// Each person stars recipes for themselves; the star is on the recipe page, and the list is in
+// the header menu (decision 0010).
+const STAR_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M12 2.8l2.8 5.9 6.5.8-4.8 4.5 1.2 6.4L12 17.3l-5.7 3.1 1.2-6.4-4.8-4.5 6.5-.8z" /></svg>`;
+
+function isFavorite(id) {
+  return state.favorites.includes(String(id));
+}
+
+// The small filled star after a favorite's title in the recipe list.
+function favoriteMarkHtml() {
+  return `<span class="favorite-mark" role="img" aria-label="(one of your favorites)">${STAR_SVG}</span>`;
+}
+
+const starTitle = (on) => (on ? "Remove from your favorites" : "Add to your favorites");
+
+function starButtonHtml(recipe) {
+  const on = isFavorite(recipe.recipe_id);
+  return `<button type="button" class="star-button${on ? " is-on" : ""}" data-action="toggle-favorite" aria-pressed="${on}" aria-label="Favorite" title="${starTitle(on)}">${STAR_SVG}</button>`;
+}
+
+// Laid out like the recipe list, without the stars (they're all favorites).
+function renderFavorites() {
+  const recipes = state.recipes.filter((r) => isFavorite(r.recipe_id));
+  el.favoritesSummary.textContent = recipes.length
+    ? recipes.length === 1 ? "1 recipe" : `${recipes.length} recipes`
+    : "Nothing here yet. Tap the star beside a recipe’s title to add it.";
+  el.favoritesList.innerHTML = recipesByCategoryHtml(recipes);
+}
+
+// Marks a recipe as a favorite or not, and shows it on whatever page is open. On the recipe's own
+// page only the star changes, so the page doesn't redraw and keyboard focus stays on the star.
+function setFavorite(id, on) {
+  state.favorites = state.favorites.filter((f) => f !== id).concat(on ? [id] : []);
+  const route = currentRoute();
+  const star = el.recipeArticle.querySelector(".star-button");
+  if (route.view === "recipe" && String(route.id) === id && star) {
+    star.classList.toggle("is-on", on);
+    star.setAttribute("aria-pressed", String(on));
+    star.title = starTitle(on);
+  } else if (route.view === "list" || route.view === "favorites") {
+    render();
+  }
+}
+
+// The star changes as soon as it's tapped; if saving fails, it changes back and says why.
+// Taps while a save is still going are ignored.
+function toggleFavorite() {
+  const recipe = findRecipe(currentRoute().id);
+  if (!recipe) return;
+  const id = String(recipe.recipe_id);
+  runOnce(`setFavorite:${id}`, null, async () => {
+    const favorite = !isFavorite(id);
+    setFavorite(id, favorite);
+    try {
+      await apiRequest("setFavorite", { recipe_id: id, author_name: state.userName, favorite });
+      if (favorite) showMessage("Added to your favorites.", false, { href: "#/favorites", label: "See them all" });
+      else showMessage("Removed from your favorites.");
+    } catch (err) {
+      setFavorite(id, !favorite);
+      showMessage(err.message, true);
+    }
+  });
 }
 
 // --- One Recipe ---
@@ -576,7 +664,10 @@ function renderRecipe(recipe) {
   el.recipeArticle.innerHTML = `
     <header class="recipe-header">
       ${hasText(recipe.category) ? `<p class="eyebrow">${escapeHtml(recipe.category.trim())}</p>` : ""}
-      <h1>${escapeHtml(recipe.title)}</h1>
+      <div class="title-row">
+        <h1>${escapeHtml(recipe.title)}</h1>
+        ${starButtonHtml(recipe)}
+      </div>
       ${meta.length ? `<p class="recipe-meta">${meta.join(" · ")}</p>` : ""}
       <p><a href="#/edit/${encodeURIComponent(recipe.recipe_id)}" class="button small">Edit recipe</a></p>
     </header>
@@ -831,6 +922,10 @@ function saveMarginNote(form) {
 
 el.recipeArticle.addEventListener("click", (e) => {
   const button = e.target.closest("[data-action]");
+  if (button?.dataset.action === "toggle-favorite") {
+    toggleFavorite();
+    return;
+  }
   if (button) {
     handleMarginAction(button);
     return;
@@ -881,7 +976,13 @@ window.addEventListener("resize", spaceMarginNotes);
 document.fonts?.ready.then(spaceMarginNotes);
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && currentRoute().view === "recipe") closeOpenLine();
+  if (e.key !== "Escape") return;
+  if (menuIsOpen()) {
+    closeMenu();
+    el.menuButton.focus();
+  } else if (currentRoute().view === "recipe") {
+    closeOpenLine();
+  }
 });
 
 el.noteForm.addEventListener("submit", (e) => {
@@ -1020,6 +1121,37 @@ el.recipeForm.addEventListener("submit", (e) => {
   });
 });
 
+// --- Header menu ---
+// The ☰ button opens a short list: Favorites and Sign out. Choosing something, clicking anywhere
+// else or pressing Escape closes it.
+function menuIsOpen() {
+  return !el.menu.classList.contains("hidden");
+}
+
+function closeMenu() {
+  el.menu.classList.add("hidden");
+  el.menuButton.setAttribute("aria-expanded", "false");
+}
+
+el.menuButton.addEventListener("click", () => {
+  const opening = !menuIsOpen();
+  el.menu.classList.toggle("hidden", !opening);
+  el.menuButton.setAttribute("aria-expanded", String(opening));
+});
+
+el.menu.addEventListener("click", (e) => {
+  if (e.target.closest("a, button")) closeMenu();
+});
+
+document.addEventListener("click", (e) => {
+  if (menuIsOpen() && !e.target.closest(".menu")) closeMenu();
+});
+
+// Tabbing out of the menu closes it too.
+el.menu.parentElement.addEventListener("focusout", (e) => {
+  if (menuIsOpen() && !el.menu.parentElement.contains(e.relatedTarget)) closeMenu();
+});
+
 // --- Login / Logout / Search ---
 el.loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1049,6 +1181,8 @@ document.getElementById("btn-logout").addEventListener("click", () => {
   state.key = "";
   state.recipes = [];
   state.notes = [];
+  state.favorites = [];
+  closeMenu();
   showMessage("");
   showView("login");
 });

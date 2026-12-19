@@ -17,7 +17,7 @@ needs a GitHub account.
 2. Open *Extensions → Apps Script*. Delete the starter code, paste in all of [[file:Code.gs][~Code.gs~]],
    and save.
 3. In the function picker at the top, choose *setupSheets* and press *Run*. Approve the
-   permission prompt. This creates the ~Recipes~ and ~Notes~ tabs with their header rows.
+   permission prompt. This creates the ~Recipes~, ~Notes~ and ~Favorites~ tabs with their header rows.
 4. Open *Project Settings → Script Properties* and add ~ACCESS_KEY~ with the family password as
    the value.
 5. Choose *Deploy → New deployment*, pick type *Web app*, and set /Execute as/: *Me* and
@@ -69,7 +69,7 @@ and moves the existing web app deployment to a new version, so the URL in ~app.j
 same. The deployment's description records the git commit, which you can see in
 *Deploy → Manage deployments*.
 
-If the update added Sheet columns, also run *setupSheets* once in each script (Apps Script editor →
+If the update added Sheet columns or tabs, also run *setupSheets* once in each script (Apps Script editor →
 function picker → Run). It fills in any missing header cells and leaves everything else alone.
 
 *Updating to one note per person per line* (decision 0009): after deploying, run
@@ -110,6 +110,7 @@ Values are stored as plain text.
 |---------+---------|
 | Recipes | ~recipe_id~, ~title~, ~category~, ~servings~, ~time~, ~ingredients~, ~steps~, ~description~, ~source_url~, ~image_url~, ~added_by~, ~timestamp~ |
 | Notes   | ~note_id~, ~recipe_id~, ~timestamp~, ~author_name~, ~note_text~, ~section~, ~line_index~, ~line_text~ |
+| Favorites | ~recipe_id~, ~person_name~, ~timestamp~ |
 
 ~ingredients~ and ~steps~ hold one item per line. A line ending in a colon (~For the sauce:~) is a
 section heading. See [[file:docs/decisions/0004-recipe-text-format.org][decision 0004]].
@@ -120,8 +121,11 @@ position (counting from 0, headings not counted) and ~line_text~ is what the lin
 [[file:docs/decisions/0005-notes-on-lines.org][decision 0005]]. Each person has at most one note per line:
 writing on the same line again replaces it ([[file:docs/decisions/0009-one-note-per-person-per-line.org][decision 0009]]).
 
-You can fix anything directly in the Sheet. To delete a recipe, delete its row (and its notes'
-rows, if you want them gone too).
+The Favorites tab has one row per person per starred recipe. Unstarring deletes the row. See
+[[file:docs/decisions/0010-favorites-per-person-in-the-sheet.org][decision 0010]].
+
+You can fix anything directly in the Sheet. To delete a recipe, delete its row (and its notes' and
+favorites' rows, if you want them gone too).
 
 ** Tests
 

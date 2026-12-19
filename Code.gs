@@ -20,18 +20,20 @@ const RECIPE_COLUMNS = [
 // Each person has at most one note per line (docs/decisions/0009).
 const NOTE_COLUMNS = ["note_id", "recipe_id", "timestamp", "author_name", "note_text", "section", "line_index", "line_text"];
 const NOTE_SECTIONS = ["", "ingredients", "steps"];
+// One row per person per favorite recipe (docs/decisions/0010).
+const FAVORITE_COLUMNS = ["recipe_id", "person_name", "timestamp"];
 
 // Fields a person can fill in or edit; the rest are set by the server.
 const EDITABLE_RECIPE_FIELDS = [
   "title", "category", "servings", "time", "ingredients", "steps", "description", "source_url", "image_url"
 ];
 
-// Run this from the Apps Script editor (choose setupSheets, then Run) to create the Recipes and
-// Notes tabs with their header rows. Run it again after an update adds columns: it fills in
-// any blank header cells and leaves everything else alone.
+// Run this from the Apps Script editor (choose setupSheets, then Run) to create the Recipes,
+// Notes and Favorites tabs with their header rows. Run it again after an update adds columns or
+// tabs: it fills in any blank header cells and leaves everything else alone.
 function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS]].forEach(function (pair) {
+  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS], ["Favorites", FAVORITE_COLUMNS]].forEach(function (pair) {
     const sheet = ss.getSheetByName(pair[0]) || ss.insertSheet(pair[0]);
     const header = sheet.getLastRow() ? sheet.getDataRange().getValues()[0] : [];
     pair[1].forEach(function (name, i) {
@@ -177,6 +179,41 @@ function readNotes(ss) {
   return notes;
 }
 
+// The Favorites tab, created with its header row if it isn't there yet, so favorites work even
+// before setupSheets has been run after the update that added them.
+function favoritesSheet(ss) {
+  let sheet = ss.getSheetByName("Favorites");
+  if (!sheet) {
+    sheet = ss.insertSheet("Favorites");
+    writeRow(sheet, 1, FAVORITE_COLUMNS);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+// One person's favorites. Names match ignoring capitalization, as everywhere else.
+function readFavorites(ss, personName) {
+  const sheet = ss.getSheetByName("Favorites");
+  if (!sheet || !String(personName || "").trim()) return [];
+  const rows = sheet.getDataRange().getValues();
+  const favorites = [];
+  for (let i = 1; i < rows.length; i++) {
+    const favorite = rowToObject(rows[i], FAVORITE_COLUMNS);
+    if (favorite.recipe_id && sameName(favorite.person_name, personName)) favorites.push(favorite);
+  }
+  return favorites;
+}
+
+// The 1-based sheet rows where this person marked this recipe as a favorite (normally one at most).
+function findFavoriteRows(sheet, recipeId, personName) {
+  const rows = sheet.getDataRange().getValues();
+  const found = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(recipeId) && sameName(rows[i][1], personName)) found.push(i + 1);
+  }
+  return found;
+}
+
 // The person's latest note on the same line as `note`, with its 1-based sheet row, or null.
 function findLatestLineNote(sheet, note) {
   const rows = sheet.getDataRange().getValues();
@@ -222,7 +259,12 @@ function doPost(e) {
 
     // 2. Read-only actions
     if (action === "fetchData") {
-      return jsonResponse({ ok: true, recipes: readRecipes(ss), notes: readNotes(ss) });
+      return jsonResponse({
+        ok: true,
+        recipes: readRecipes(ss),
+        notes: readNotes(ss),
+        favorites: readFavorites(ss, payload.author_name)
+      });
     }
 
     if (action === "importRecipe") {
@@ -342,6 +384,36 @@ function doPost(e) {
         if (note.section) note.timestamp = new Date().toISOString();
         writeRow(sheet, found.rowNumber, NOTE_COLUMNS.map(function (c) { return note[c]; }));
         return jsonResponse({ ok: true, note: note });
+      }
+
+      // Stars or unstars a recipe for one person. It says which way, rather than toggling, so a
+      // repeated request (a double tap, or two devices) leaves things as the person last saw them.
+      if (action === "setFavorite") {
+        const person_name = String(payload.author_name || "").trim();
+        const recipe_id = String(payload.recipe_id || "");
+        const favorite = payload.favorite === true;
+        if (!person_name) {
+          return jsonResponse({ ok: false, error: "Missing your name. Try signing out and back in." });
+        }
+        if (!recipe_id) {
+          return jsonResponse({ ok: false, error: "Missing which recipe." });
+        }
+
+        const sheet = favoritesSheet(ss);
+        const rows = findFavoriteRows(sheet, recipe_id, person_name);
+        if (favorite && !rows.length) {
+          if (!findRowById(ss.getSheetByName("Recipes"), recipe_id)) {
+            return jsonResponse({ ok: false, error: "Recipe not found. It may have been deleted." });
+          }
+          appendTextRow(sheet, [recipe_id, person_name, new Date().toISOString()]);
+        }
+        if (!favorite) {
+          // Bottom row first, so the row numbers above stay put.
+          rows.reverse().forEach(function (rowNumber) {
+            sheet.deleteRow(rowNumber);
+          });
+        }
+        return jsonResponse({ ok: true, recipe_id: recipe_id, favorite: favorite });
       }
 
       return jsonResponse({ ok: false, error: "Unknown action." });

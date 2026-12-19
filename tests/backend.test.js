@@ -7,6 +7,7 @@ const { loadBackend } = require("./fake-google");
 const KEY = "family-pw";
 const RECIPE_HEADER = ["recipe_id", "title", "category", "servings", "time", "ingredients", "steps", "description", "source_url", "image_url", "added_by", "timestamp"];
 const NOTE_HEADER = ["note_id", "recipe_id", "timestamp", "author_name", "note_text", "section", "line_index", "line_text"];
+const FAVORITE_HEADER = ["recipe_id", "person_name", "timestamp"];
 
 // The second recipe row is short (no description/links), like a row typed in by hand.
 function sheets() {
@@ -59,6 +60,26 @@ describe("fetchData", () => {
         section: "", line_index: "", line_text: ""
       }
     ]);
+  });
+
+  test("returns only the signed-in person's favorites, matching names ignoring capitalization", () => {
+    const s = sheets();
+    s.Favorites = [
+      FAVORITE_HEADER,
+      ["r1", "kyle", "2026-11-05T12:00:00.000Z"],
+      ["r2", "Alex", "2026-11-06T12:00:00.000Z"],
+      ["", "", ""]
+    ];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.deepEqual(b.post({ action: "fetchData", key: KEY, author_name: " Kyle " }).favorites, [
+      { recipe_id: "r1", person_name: "kyle", timestamp: "2026-11-05T12:00:00.000Z" }
+    ]);
+    assert.deepEqual(b.post({ action: "fetchData", key: KEY }).favorites, []);
+  });
+
+  test("works before the Favorites tab exists", () => {
+    const res = backend().post({ action: "fetchData", key: KEY, author_name: "Kyle" });
+    assert.deepEqual(res.favorites, []);
   });
 
   test("skips blank rows", () => {
@@ -246,6 +267,52 @@ describe("notes", () => {
   });
 });
 
+describe("setFavorite", () => {
+  const star = (b, fields) => b.post({ action: "setFavorite", key: KEY, author_name: "Kyle", recipe_id: "r1", ...fields });
+
+  test("starring a recipe adds a plain-text row, creating the Favorites tab if needed", () => {
+    const b = backend();
+    assert.deepEqual(star(b, { favorite: true, author_name: " Kyle " }), { ok: true, recipe_id: "r1", favorite: true });
+    const rows = b.sheets.Favorites.rows;
+    assert.deepEqual(rows[0], FAVORITE_HEADER);
+    assert.deepEqual(rows[1].slice(0, 2), ["r1", "Kyle"]);
+    assert.match(rows[1][2], /^\d{4}-\d\d-\d\dT/);
+    assert.ok(b.sheets.Favorites.textRows.has(2));
+    assert.equal(b.sheets.Favorites.frozenRows, 1);
+  });
+
+  test("starring twice keeps one row", () => {
+    const b = backend();
+    star(b, { favorite: true });
+    star(b, { favorite: true, author_name: "KYLE" });
+    assert.equal(b.sheets.Favorites.rows.length, 2);
+  });
+
+  test("unstarring removes the person's row (any capitalization) and leaves others' alone", () => {
+    const s = sheets();
+    s.Favorites = [FAVORITE_HEADER, ["r1", "Alex", "x"], ["r1", "kyle", "x"], ["r2", "Kyle", "x"], ["r1", "Kyle", "x"]];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.deepEqual(star(b, { favorite: false }), { ok: true, recipe_id: "r1", favorite: false });
+    assert.deepEqual(b.sheets.Favorites.rows.slice(1).map((r) => r.slice(0, 2)), [["r1", "Alex"], ["r2", "Kyle"]]);
+    assert.equal(star(b, { favorite: false }).ok, true, "unstarring again is fine");
+  });
+
+  test("anything but favorite: true unstars", () => {
+    const b = backend();
+    star(b, { favorite: true });
+    star(b, { favorite: "yes" });
+    assert.equal(b.sheets.Favorites.rows.length, 1);
+  });
+
+  test("needs a name and an existing recipe", () => {
+    assert.match(star(backend(), { favorite: true, author_name: " " }).error, /name/);
+    assert.match(star(backend(), { favorite: true, recipe_id: "" }).error, /which recipe/);
+    const b = backend();
+    assert.match(star(b, { favorite: true, recipe_id: "nope" }).error, /Recipe not found/);
+    assert.equal(b.sheets.Favorites.rows.length, 1);
+  });
+});
+
 describe("removeOlderLineNotes", () => {
   const note = (id, day, author, text, section = "steps", line = "Bake.") =>
     [id, "r1", `2026-11-${day}T12:00:00.000Z`, author, text, section, "1", line];
@@ -289,6 +356,7 @@ describe("setupSheets", () => {
     b.fn.setupSheets();
     assert.deepEqual(b.sheets.Notes.rows, [NOTE_HEADER]);
     assert.equal(b.sheets.Notes.frozenRows, 1);
+    assert.deepEqual(b.sheets.Favorites.rows, [FAVORITE_HEADER]);
   });
 
   test("running it again adds headers for new columns without touching anything else", () => {
