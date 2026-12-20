@@ -1391,3 +1391,95 @@ describe("editing a recipe", () => {
     assert.match(app.message(), /wasn’t found/);
   });
 });
+
+describe("deleting a recipe", () => {
+  const dialogOpen = () => app.$("#delete-dialog").hasAttribute("open");
+
+  test("Delete recipe is on the edit page only, not when adding or reading", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/edit/r1");
+    assert.ok(!app.$("#btn-delete-recipe").classList.contains("hidden"));
+    await app.go("#/new");
+    assert.ok(app.$("#btn-delete-recipe").classList.contains("hidden"));
+    await app.go("#/recipe/r1");
+    assert.equal(app.$$("#recipe-article button").filter((b) => /delete/i.test(b.textContent)).length, 0);
+  });
+
+  test("clicking it asks first, with Keep it focused, and Keep it sends nothing", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/edit/r1");
+    assert.ok(!dialogOpen());
+
+    app.$("#btn-delete-recipe").click();
+    assert.ok(dialogOpen());
+    assert.equal(app.$("#delete-dialog-title").textContent, "Delete “Lasagna”?");
+    assert.equal(app.document.activeElement, app.$("#btn-cancel-delete"));
+    assert.equal(app.callsTo("deleteRecipe").length, 0, "the first click doesn't delete anything");
+
+    app.$("#btn-cancel-delete").click();
+    await app.settle();
+    assert.ok(!dialogOpen());
+    assert.equal(app.callsTo("deleteRecipe").length, 0);
+    assert.equal(app.visibleView(), "form-view");
+    assert.ok(app.backend.db.recipes.some((r) => r.recipe_id === "r1"));
+  });
+
+  test("confirming deletes it once, goes to the list and says so", async () => {
+    const s = seed();
+    s.favorites = [{ recipe_id: "r1", person_name: "Kyle", timestamp: "2026-11-05T12:00:00.000Z" }];
+    app = await loadApp({ seed: s });
+    await app.go("#/edit/r1");
+    app.$("#btn-delete-recipe").click();
+    app.$("#btn-confirm-delete").click();
+    app.$("#btn-confirm-delete").click();
+    await app.settle();
+
+    const calls = app.callsTo("deleteRecipe");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].recipe_id, "r1");
+    assert.equal(calls[0].author_name, "Kyle");
+    assert.ok(!dialogOpen());
+    assert.equal(app.window.location.hash, "#/");
+    assert.equal(app.visibleView(), "list-view");
+    assert.match(app.message(), /Deleted “Lasagna”\./);
+    assert.ok(!app.$("#recipe-list").textContent.includes("Lasagna"));
+    assert.equal(app.state.favorites.length, 0);
+
+    await app.go("#/recipe/r1");
+    assert.match(app.message(), /wasn’t found/);
+  });
+
+  test("if deleting fails, the dialog closes, the reason shows and the recipe stays", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/edit/r1");
+    // Someone else deleted it in the meantime.
+    app.backend.db.recipes = app.backend.db.recipes.filter((r) => r.recipe_id !== "r1");
+    app.$("#btn-delete-recipe").click();
+    app.$("#btn-confirm-delete").click();
+    await app.settle();
+
+    assert.ok(!dialogOpen());
+    assert.equal(app.visibleView(), "form-view");
+    assert.match(app.message(), /already been deleted/);
+    assert.ok(app.state.recipes.some((r) => r.recipe_id === "r1"));
+  });
+
+  test("going back closes the dialog", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/edit/r1");
+    app.$("#btn-delete-recipe").click();
+    await app.go("#/recipe/r1");
+    assert.ok(!dialogOpen());
+    assert.equal(app.callsTo("deleteRecipe").length, 0);
+  });
+
+  test("a title can't inject HTML into the dialog", async () => {
+    const s = seed();
+    s.recipes[0].title = "<img src=x onerror=alert(1)>";
+    app = await loadApp({ seed: s });
+    await app.go("#/edit/r1");
+    app.$("#btn-delete-recipe").click();
+    assert.equal(app.$("#delete-dialog img"), null);
+    assert.equal(app.$("#delete-dialog-title").textContent, "Delete “<img src=x onerror=alert(1)>”?");
+  });
+});

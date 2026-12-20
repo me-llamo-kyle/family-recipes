@@ -36,6 +36,8 @@
   --highlight-strong: #f1d184;
   /* Under the header menu, so it reads as lifted off the page. */
   --shadow: rgba(28, 26, 23, 0.14);
+  /* Dims the page behind a dialog. */
+  --backdrop: rgba(28, 26, 23, 0.4);
 }
 
 html {
@@ -613,6 +615,17 @@ body.is-loading .site-title .site-logo-thinking {
   color: var(--error);
 }
 
+.button.danger {
+  border-color: var(--error);
+  background: var(--error);
+  color: var(--paper);
+}
+
+.button.danger:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
 input,
 textarea {
   box-sizing: border-box;
@@ -648,6 +661,11 @@ textarea {
   align-items: center;
   gap: 0.75rem;
   margin-top: 1.2rem;
+}
+
+/* Pushes a button to the far end of the row, away from Save (e.g. Delete recipe). */
+.form-actions-end {
+  margin-left: auto;
 }
 
 .field-pair {
@@ -725,6 +743,32 @@ textarea {
   border-left-color: var(--error);
   background: var(--error-bg);
   color: var(--error);
+}
+
+/* --- Dialogs --- */
+/* An "Are you sure?" box in the middle of the window, on the page's paper. */
+.dialog {
+  box-sizing: border-box;
+  width: 24rem;
+  max-width: calc(100vw - 2rem);
+  padding: 1.1rem 1.4rem 1.3rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 10px 30px var(--shadow);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.dialog h2 {
+  margin: 0 0 0.5rem;
+}
+
+.dialog p {
+  margin: 0;
 }
 
 /* --- Recipe List --- */

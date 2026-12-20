@@ -104,6 +104,11 @@ const el = {
   recipeForm: document.getElementById("recipe-form"),
   btnSaveRecipe: document.getElementById("btn-save-recipe"),
   formCancel: document.getElementById("form-cancel"),
+  btnDeleteRecipe: document.getElementById("btn-delete-recipe"),
+  deleteDialog: document.getElementById("delete-dialog"),
+  deleteDialogTitle: document.getElementById("delete-dialog-title"),
+  btnConfirmDelete: document.getElementById("btn-confirm-delete"),
+  btnCancelDelete: document.getElementById("btn-cancel-delete"),
   categoryOptions: document.getElementById("category-options"),
   fields: {
     title: document.getElementById("f-title"),
@@ -350,6 +355,7 @@ function enterRoute() {
   setCooking(false);
   closeMenu();
   closePenPanel();
+  if (el.deleteDialog.open) el.deleteDialog.close();
 
   if (state.flash) {
     showMessage(state.flash.text, state.flash.isError);
@@ -1164,6 +1170,7 @@ function prepareForm(recipeId) {
     el.formHeading.textContent = "Add a recipe";
     el.importForm.classList.remove("hidden");
     el.formCancel.setAttribute("href", "#/");
+    el.btnDeleteRecipe.classList.add("hidden");
     fillForm({});
     return true;
   }
@@ -1177,6 +1184,7 @@ function prepareForm(recipeId) {
   el.formHeading.textContent = `Edit “${recipe.title}”`;
   el.importForm.classList.add("hidden");
   el.formCancel.setAttribute("href", recipeHref(recipe.recipe_id));
+  el.btnDeleteRecipe.classList.remove("hidden");
   fillForm(recipe);
   return true;
 }
@@ -1229,6 +1237,40 @@ el.recipeForm.addEventListener("submit", (e) => {
       state.flash = { text: "Recipe saved." };
       location.hash = recipeHref(saved.recipe_id);
     } catch (err) {
+      showMessage(err.message, true);
+    }
+  });
+});
+
+// --- Deleting a recipe ---
+// "Delete recipe" is on the edit page, out of the way of anyone just reading or cooking. It opens a
+// dialog asking "Delete “…”?", with Keep it focused, so deleting always takes a second, deliberate
+// click. The backend keeps the row in a "Deleted recipes" tab, so it can be put back from the Sheet
+// (decision 0012).
+el.btnDeleteRecipe.addEventListener("click", () => {
+  const recipe = findRecipe(currentRoute().id);
+  if (!recipe) return;
+  el.deleteDialogTitle.textContent = `Delete “${recipe.title}”?`;
+  el.deleteDialog.showModal();
+  el.btnCancelDelete.focus();
+});
+
+el.btnCancelDelete.addEventListener("click", () => el.deleteDialog.close());
+
+el.btnConfirmDelete.addEventListener("click", () => {
+  const recipe = findRecipe(currentRoute().id);
+  if (!recipe) return;
+  const id = String(recipe.recipe_id);
+  runOnce(`deleteRecipe:${id}`, el.btnConfirmDelete, async () => {
+    try {
+      await apiRequest("deleteRecipe", { recipe_id: id, author_name: state.userName });
+      state.recipes = state.recipes.filter((r) => String(r.recipe_id) !== id);
+      state.notes = state.notes.filter((n) => String(n.recipe_id) !== id);
+      state.favorites = state.favorites.filter((f) => f !== id);
+      state.flash = { text: `Deleted “${recipe.title}”.` };
+      location.hash = "#/";
+    } catch (err) {
+      el.deleteDialog.close();
       showMessage(err.message, true);
     }
   });

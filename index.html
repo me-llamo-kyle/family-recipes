@@ -167,10 +167,22 @@
         <div class="form-actions">
           <button type="submit" id="btn-save-recipe" class="button primary">Save recipe</button>
           <a id="form-cancel" href="#/" class="button">Cancel</a>
+          <!-- Only when editing. Opens the dialog below, so it takes two clicks. -->
+          <button type="button" id="btn-delete-recipe" class="link-button danger form-actions-end hidden">Delete recipe</button>
         </div>
       </form>
     </section>
   </main>
+
+  <!-- Asks before deleting a recipe (opened from the edit page). -->
+  <dialog id="delete-dialog" class="dialog" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-text">
+    <h2 id="delete-dialog-title">Delete this recipe?</h2>
+    <p id="delete-dialog-text">This takes it out of the book for everyone, along with its comments and notes.</p>
+    <div class="form-actions">
+      <button type="button" id="btn-confirm-delete" class="button danger">Delete recipe</button>
+      <button type="button" id="btn-cancel-delete" class="button">Keep it</button>
+    </div>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

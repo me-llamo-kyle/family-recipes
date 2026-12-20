@@ -36,6 +36,7 @@ the options that were considered and turned down.
 | [[file:0009-one-note-per-person-per-line.org][0009]] | One note per person per line | Accepted |
 | [[file:0010-favorites-per-person-in-the-sheet.org][0010]] | Favorites, per person, in the Sheet | Accepted |
 | [[file:0011-your-own-handwriting-and-pen.org][0011]] | Your own handwriting and pen color | Accepted |
+| [[file:0012-deleting-recipes-from-the-site.org][0012]] | Deleting recipes from the site | Accepted |
 
 There's no 0007 or 0008: on 2026-12-19 they were merged into 0006, so the look of margin notes is
 described in one place.

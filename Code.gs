@@ -24,6 +24,9 @@ const NOTE_SECTIONS = ["", "ingredients", "steps"];
 const FAVORITE_COLUMNS = ["recipe_id", "person_name", "timestamp"];
 // One row per person: the handwriting and pen color their notes are written in (docs/decisions/0011).
 const PEOPLE_COLUMNS = ["person_name", "handwriting", "pen", "timestamp"];
+// Recipes deleted from the site, kept so a mistake can be undone (docs/decisions/0012). Who deleted
+// it and when come first, so the rest of the row lines up with Recipes even if Recipes gains columns.
+const DELETED_RECIPE_COLUMNS = ["deleted_at", "deleted_by"].concat(RECIPE_COLUMNS);
 // The choices the site offers; app.js and style.css have the same lists.
 const HANDWRITINGS = ["caveat", "kalam", "patrick", "apple", "nanum"];
 const PENS = ["blue", "black", "sepia", "red", "green", "purple"];
@@ -331,6 +334,32 @@ function doPost(e) {
         const recipe = Object.assign(existing, fields);
         writeRow(sheet, found.rowNumber, recipeToRow(recipe));
         return jsonResponse({ ok: true, recipe: recipe });
+      }
+
+      // Anyone in the family can delete any recipe, as they can edit one. The row moves to the
+      // "Deleted recipes" tab rather than vanishing, so a mistake can be undone by moving it back.
+      // Its notes and favorites stay put, so they come back with it (docs/decisions/0012).
+      if (action === "deleteRecipe") {
+        const deleted_by = String(payload.author_name || "").trim();
+        const recipe_id = String(payload.recipe_id || "");
+        if (!deleted_by) {
+          return jsonResponse({ ok: false, error: "Missing your name. Try signing out and back in." });
+        }
+        if (!recipe_id) {
+          return jsonResponse({ ok: false, error: "Missing which recipe." });
+        }
+
+        const sheet = ss.getSheetByName("Recipes");
+        const found = findRowById(sheet, recipe_id);
+        if (!found) {
+          return jsonResponse({ ok: false, error: "Recipe not found. It may have already been deleted." });
+        }
+
+        // The whole row, including any columns added to the Sheet by hand.
+        const row = found.values.map(cellText);
+        appendTextRow(sheetWithHeader(ss, "Deleted recipes", DELETED_RECIPE_COLUMNS), [new Date().toISOString(), deleted_by].concat(row));
+        sheet.deleteRow(found.rowNumber);
+        return jsonResponse({ ok: true, recipe_id: recipe_id });
       }
 
       if (action === "addNote") {

@@ -173,6 +173,56 @@ describe("updateRecipe", () => {
   });
 });
 
+describe("deleteRecipe", () => {
+  const del = (b, fields) => b.post({ action: "deleteRecipe", key: KEY, author_name: "Kyle", recipe_id: "r1", ...fields });
+
+  test("moves the row to a Deleted recipes tab, with who and when, as plain text", () => {
+    const s = sheets();
+    s.Favorites = [FAVORITE_HEADER, ["r1", "Kyle", "2026-11-05T12:00:00.000Z"]];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.deepEqual(del(b, { author_name: " Kyle " }), { ok: true, recipe_id: "r1" });
+
+    assert.deepEqual(b.sheets.Recipes.rows.map((r) => r[0]), ["recipe_id", "r2"]);
+    const deleted = b.sheets["Deleted recipes"];
+    assert.deepEqual(deleted.rows[0], ["deleted_at", "deleted_by", ...RECIPE_HEADER]);
+    assert.equal(deleted.frozenRows, 1);
+    assert.match(deleted.rows[1][0], /^\d{4}-\d\d-\d\dT/);
+    assert.equal(deleted.rows[1][1], "Kyle");
+    assert.deepEqual(deleted.rows[1].slice(2), sheets().Recipes[1]);
+    assert.ok(deleted.textRows.has(2));
+
+    assert.deepEqual(b.post({ action: "fetchData", key: KEY }).recipes.map((r) => r.recipe_id), ["r2"]);
+    assert.equal(b.sheets.Notes.rows.length, 2, "its notes stay, so they come back with it");
+    assert.equal(b.sheets.Favorites.rows.length, 2, "and so do its favorites");
+  });
+
+  test("a short row is copied whole, as text", () => {
+    const b = backend();
+    del(b, { recipe_id: "r2" });
+    assert.deepEqual(b.sheets["Deleted recipes"].rows[1].slice(2), ["r2", "Toast", "Breakfast", "2", "", "", "", "", "", "", "", ""]);
+  });
+
+  test("a later delete adds a row below the first", () => {
+    const b = backend();
+    del(b);
+    del(b, { recipe_id: "r2", author_name: "Mom" });
+    assert.deepEqual(b.sheets["Deleted recipes"].rows.slice(1).map((r) => [r[1], r[2]]), [["Kyle", "r1"], ["Mom", "r2"]]);
+    assert.equal(b.sheets.Recipes.rows.length, 1);
+  });
+
+  test("needs a name and an existing recipe, and changes nothing otherwise", () => {
+    const b = backend();
+    assert.match(del(b, { author_name: " " }).error, /name/);
+    assert.match(del(b, { recipe_id: "" }).error, /which recipe/);
+    assert.match(del(b, { recipe_id: "nope" }).error, /not found/);
+    assert.equal(b.sheets.Recipes.rows.length, 3);
+    assert.equal(b.sheets["Deleted recipes"], undefined);
+
+    del(b);
+    assert.match(del(b).error, /already been deleted/);
+  });
+});
+
 describe("notes", () => {
   test("addNote saves a note for an existing recipe", () => {
     const b = backend();

@@ -28,7 +28,7 @@ const PENS = ["blue", "black", "sepia", "red", "green", "purple"];
 const comparableLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
 function createFakeBackend(seed = {}, imports = {}) {
-  const db = { recipes: [], notes: [], favorites: [], people: [], ...structuredClone(seed) };
+  const db = { recipes: [], notes: [], favorites: [], people: [], deletedRecipes: [], ...structuredClone(seed) };
   let nextId = 1;
   const id = (prefix) => `${prefix}-new${nextId++}`;
 
@@ -51,6 +51,16 @@ function createFakeBackend(seed = {}, imports = {}) {
       const existing = db.recipes.find((r) => r.recipe_id === b.recipe_id);
       Object.assign(existing, b.recipe);
       return { recipe: structuredClone(existing) };
+    },
+
+    // Like Code.gs: the recipe moves to deletedRecipes; its notes and favorites stay.
+    deleteRecipe: (b) => {
+      if (!String(b.author_name ?? "").trim()) return { ok: false, error: "Missing your name. Try signing out and back in." };
+      const recipe = db.recipes.find((r) => r.recipe_id === b.recipe_id);
+      if (!recipe) return { ok: false, error: "Recipe not found. It may have already been deleted." };
+      db.recipes = db.recipes.filter((r) => r !== recipe);
+      db.deletedRecipes.push({ ...recipe, deleted_by: b.author_name.trim(), deleted_at: new Date().toISOString() });
+      return { recipe_id: b.recipe_id };
     },
 
     importRecipe: (b) => {
@@ -151,6 +161,24 @@ function installFakeWakeLock(window) {
   return fake;
 }
 
+// jsdom has <dialog> but not showModal() or close(), so stand in simple versions: they set the
+// `open` attribute (which jsdom does reflect) and close() fires "close", like browsers.
+function installFakeDialog(window) {
+  const proto = window.HTMLDialogElement.prototype;
+  if (!proto.showModal) {
+    proto.showModal = function () {
+      this.setAttribute("open", "");
+    };
+  }
+  if (!proto.close) {
+    proto.close = function () {
+      if (!this.hasAttribute("open")) return;
+      this.removeAttribute("open");
+      this.dispatchEvent(new window.Event("close"));
+    };
+  }
+}
+
 /**
  * Boots the app in jsdom.
  * @param {object} opts
@@ -171,6 +199,7 @@ async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", late
   const dom = new JSDOM(HTML, { runScripts: "outside-only", url });
   const window = dom.window;
   window.scrollTo = () => {};
+  installFakeDialog(window);
   const fakeWakeLock = wakeLock ? installFakeWakeLock(window) : null;
 
   window.fetch = (apiUrl, opts) => {

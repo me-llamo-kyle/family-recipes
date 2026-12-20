@@ -112,6 +112,7 @@ Values are stored as plain text.
 | Notes   | ~note_id~, ~recipe_id~, ~timestamp~, ~author_name~, ~note_text~, ~section~, ~line_index~, ~line_text~ |
 | Favorites | ~recipe_id~, ~person_name~, ~timestamp~ |
 | People | ~person_name~, ~handwriting~, ~pen~, ~timestamp~ |
+| Deleted recipes | ~deleted_at~, ~deleted_by~, then the Recipes columns |
 
 ~ingredients~ and ~steps~ hold one item per line. A line ending in a colon (~For the sauce:~) is a
 section heading. See [[file:docs/decisions/0004-recipe-text-format.org][decision 0004]].
@@ -130,8 +131,14 @@ The People tab has one row per person: the handwriting (~caveat~, ~kalam~, ~patr
 Anyone without a row, or with something else in those cells, gets ~caveat~ and ~blue~. See
 [[file:docs/decisions/0011-your-own-handwriting-and-pen.org][decision 0011]].
 
-You can fix anything directly in the Sheet. To delete a recipe, delete its row (and its notes' and
-favorites' rows, if you want them gone too).
+The Deleted recipes tab holds recipes deleted from the site (the edit page's *Delete recipe*),
+with who deleted each one and when. Their notes and favorites stay in their tabs. To bring one
+back, copy its cells from ~recipe_id~ onward into a row of Recipes; its notes and favorites come
+back with it. The tab appears the first time something is deleted. See
+[[file:docs/decisions/0012-deleting-recipes-from-the-site.org][decision 0012]].
+
+You can fix anything directly in the Sheet. Deleting a recipe's row there erases it for good (its
+notes' and favorites' rows stay behind unless you delete them too).
 
 ** Tests
 

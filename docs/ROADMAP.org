@@ -8,7 +8,6 @@ Ideas and plans. When something here gets built and involves a real choice, reco
 Agreed ideas, not built yet:
 
 - Photo thumbnails on the recipe list.
-- Delete a recipe from the site. For now, delete the row in the Sheet.
 
 ** Ideas
 
@@ -52,6 +51,7 @@ and anything self-hosted (a server to run and update).
 
 ** Done
 
+- *2026-12-19:* delete a recipe from the site: *Delete recipe* on the edit page opens an “Are you sure?” dialog, so it takes two clicks. The recipe moves to a new Deleted recipes tab in the Sheet, with who deleted it and when, so it can be put back (decision 0012).
 - *2026-12-19:* cooking mode: a switch at the top of each recipe keeps the screen from dimming or locking while you cook. It turns off when you leave the recipe, and isn't shown in browsers that can't do it.
 - *2026-12-19:* your own handwriting and pen: tap your name in the header (written in your hand) to pick one of five handwritings and six pen colors. Your line notes are written in it for everyone, and it's kept in a new People tab in the Sheet, so it follows you across devices (decision 0011).
 - *2026-12-19:* favorites: a star beside each recipe's title adds it to your own list, kept in the Sheet so it follows you across devices. The list opens from a new ☰ menu in the header, which also holds Sign out (decision 0010).

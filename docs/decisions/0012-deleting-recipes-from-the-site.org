@@ -1,0 +1,57 @@
+* 0012. Deleting recipes from the site
+
+- *Status:* Accepted
+- *Date:* 2026-12-19
+
+** Context
+
+Until now the only way to delete a recipe was for Kyle to delete its row in the Sheet. Family
+members add recipes by accident (a test, a double import, a duplicate) and should be able to clear
+them up from the website, without GitHub or the Sheet (decision 0001). A deleted recipe is gone for
+everyone, and family members aren't technical, so a slip of the finger shouldn't lose anything for
+good.
+
+** Decision
+
+- *Anyone can delete any recipe,* as anyone can edit any recipe. There are no accounts, only names
+  people type in (decision 0001), so "only whoever added it" would be easy to get around and would
+  mostly get in the way.
+- *A new ~deleteRecipe~ action* takes ~recipe_id~ and ~author_name~. It needs both, and fails
+  with "Recipe not found. It may have already been deleted." for a recipe that isn't there.
+- *Deleted recipes are kept, not erased.* The row moves from Recipes to a new *Deleted recipes*
+  tab, with ~deleted_at~ and ~deleted_by~ in front and then the whole recipe row as it was (every
+  cell, as plain text). Who and when come first, so the rest lines up with Recipes even after
+  Recipes gains columns at the end. The tab makes itself the first time something is deleted.
+  Nothing reads it; it's there for people.
+- *Its notes and favorites stay where they are.* The site already ignores notes and favorites
+  whose recipe is missing. Undoing a delete is then one step: copy the row from ~recipe_id~ onward
+  back into Recipes (any row), and its notes and favorites come back with it.
+- *On the site:* "Delete recipe" is on the edit page, not the recipe page, so it's out of the way
+  of anyone reading or cooking. It opens an "Are you sure?" dialog ("Delete “Lasagna”?") with
+  /Keep it/ focused, so deleting always takes a second, deliberate click. Afterwards the site goes
+  to the recipe list and says "Deleted “Lasagna”."
+
+** Alternatives considered
+
+- *Erase the row (and its notes and favorites).* Simplest, and the Sheet stays tidy, but a
+  mistake would mean digging through the Sheet's version history.
+- *A ~deleted~ column on Recipes* (a "soft delete" flag). Undoing is just clearing a cell, but
+  every read has to skip flagged rows, the Recipes tab fills up with recipes nobody sees, and
+  anyone fixing things by hand in the Sheet has to know about the flag.
+- *Undo on the site* (a "Deleted. Undo" message, or a list of deleted recipes to restore). Nicer,
+  but more to build for something that should be rare; the confirmation dialog is the guard, and
+  the tab is the backstop.
+- *Only whoever added a recipe can delete it.* See above: names aren't accounts, and recipes added
+  by Kyle on someone's behalf would be stuck.
+- *The browser's own ~confirm()~ box.* No styling, and on some phones it shows the site's address
+  as its title, which looks alarming. A ~<dialog>~ matches the rest of the page.
+
+** Consequences
+
+- One new tab, made on first use; no need to run ~setupSheets~.
+- The Notes and Favorites tabs keep rows for deleted recipes. They're harmless (the site skips
+  them) but they're still sent to the site with every load. If that ever matters, a clean-up
+  function like ~removeOlderLineNotes~ can move them out.
+- The Deleted recipes tab grows forever unless someone clears it out by hand. That's fine at
+  family scale.
+- Anyone can delete anything. If it's ever misused, the tab says who deleted what and when.
