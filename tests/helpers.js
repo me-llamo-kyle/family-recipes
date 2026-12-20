@@ -118,6 +118,39 @@ function createFakeBackend(seed = {}, imports = {}) {
   return { db, handlers };
 }
 
+// Stand-in for the Screen Wake Lock API (navigator.wakeLock). `requests` counts asks and `held` is
+// the locks not yet let go of. Set `fail` to an Error to turn asks down. `setPageVisible(false)`
+// lets go of every lock, as browsers do when the page is hidden.
+function installFakeWakeLock(window) {
+  const fake = { requests: 0, held: [], fail: null, visible: true };
+  const letGo = (lock) => {
+    if (lock.released) return;
+    lock.released = true;
+    fake.held = fake.held.filter((l) => l !== lock);
+    lock.dispatchEvent(new window.Event("release"));
+  };
+  fake.request = (type) => {
+    fake.requests++;
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
+        if (fake.fail) return reject(fake.fail);
+        const lock = Object.assign(new window.EventTarget(), { type, released: false });
+        lock.release = async () => letGo(lock);
+        fake.held.push(lock);
+        resolve(lock);
+      }, 2);
+    });
+  };
+  fake.setPageVisible = (visible) => {
+    fake.visible = visible;
+    if (!visible) [...fake.held].forEach(letGo);
+    window.document.dispatchEvent(new window.Event("visibilitychange"));
+  };
+  Object.defineProperty(window.navigator, "wakeLock", { value: fake, configurable: true });
+  Object.defineProperty(window.document, "visibilityState", { get: () => (fake.visible ? "visible" : "hidden"), configurable: true });
+  return fake;
+}
+
 /**
  * Boots the app in jsdom.
  * @param {object} opts
@@ -128,8 +161,9 @@ function createFakeBackend(seed = {}, imports = {}) {
  * @param {number} [opts.latency=5] fake network delay in ms (needed for double-click tests)
  * @param {string} [opts.url] page address; defaults to a non-local host so the app uses PROD_API_URL
  * @param {boolean} [opts.rawConfig=false] run app.js exactly as written, without stand-in API URLs
+ * @param {boolean} [opts.wakeLock=true] give the browser a (fake) Screen Wake Lock API
  */
-async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", latency = 5, url = "https://recipes.test/", rawConfig = false } = {}) {
+async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", latency = 5, url = "https://recipes.test/", rawConfig = false, wakeLock = true } = {}) {
   const backend = createFakeBackend(seed, imports);
   const calls = [];
   let pending = 0;
@@ -137,6 +171,7 @@ async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", late
   const dom = new JSDOM(HTML, { runScripts: "outside-only", url });
   const window = dom.window;
   window.scrollTo = () => {};
+  const fakeWakeLock = wakeLock ? installFakeWakeLock(window) : null;
 
   window.fetch = (apiUrl, opts) => {
     const body = JSON.parse(opts.body);
@@ -171,6 +206,7 @@ async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", late
     state: window.__state,
     backend,
     calls,
+    wakeLock: fakeWakeLock,
     callsTo: (action) => calls.filter((c) => c.action === action),
 
     // Waits until every in-flight request has finished and hash navigation has been handled.

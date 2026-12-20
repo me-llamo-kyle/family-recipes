@@ -1,0 +1,93 @@
+* 0006. How margin notes look
+
+- *Status:* Accepted. On 2026-12-19 this record absorbed what used to be 0007 (one note per line,
+  always showing) and 0008 (notes alternate margins), so the look of line notes is in one place.
+  Related: how notes attach to lines is in [[file:0005-notes-on-lines.org][0005]], one note per person
+  per line in [[file:0009-one-note-per-person-per-line.org][0009]], and each person's own handwriting
+  and pen in [[file:0011-your-own-handwriting-and-pen.org][0011]].
+- *Date:* 2026-12-16, last changed 2026-12-18
+
+** Context
+
+0005 showed line notes like comments in Google Docs: a yellow highlight, a speech-bubble count, and
+a card listing every note, opened by clicking the line. It worked, but it didn't feel like a family
+cookbook, and a line with several people's notes turned into a long stack of cards. The goal is for
+notes to look as close as possible to someone writing in the margin of a well-used book: there when
+you open the page, in handwriting, with as little as possible that looks like a control. It should
+still be possible to read what each person wrote.
+
+** Decision
+
+*Ink*
+- Line notes are handwritten, with no boxes: Caveat in blue-black (~--ink-pen~) by default, or the
+  writer's own hand and pen (0011). Each is tilted slightly, at alternating angles, as if written in
+  a hurry, and set larger than body text (about 1.35×), since handwriting is harder to read small.
+- Each note is signed "— Mom, Dec 4". A line with a note gets a wavy underline in the writer's ink.
+- Controls stay in the print font so they read as controls. Comments at the bottom of the page stay
+  in the print font too: they aren't margin notes.
+
+*One note per line, always showing*
+- Each line shows one note, without clicking: the most recent. Each person counts once, with their
+  latest note (since 0009 the Sheet only keeps one per person per line anyway).
+- Anyone else who wrote on the line is listed after the signature in grey pencil, most recent
+  first: "also Alex, Sam". Tapping a name shows that person's note, and the names reshuffle. The
+  choice lasts until you leave the recipe.
+- There are no other controls on the page: no counts, dropdowns, close buttons, or Edit and Delete
+  links.
+
+*Writing*
+- Tap a line to write on it. The note's place turns into a spot to write in your handwriting,
+  already signed with your name, with no box or line to write on. If you've written on the line
+  before, you're changing your note, even if someone else's is showing; otherwise you start one.
+  After saving, yours is the note showing. The line gets a pale highlight while you write.
+- Enter saves (Shift+Enter for a new line); Escape or tapping the line again cancels. Small Save,
+  Cancel and (for your own note) Erase links show only while writing. Erase asks once.
+- Keyboard users reach each line through a button that stays hidden until it has focus; the names
+  in pencil are buttons too.
+
+*Placement*
+- *Wide windows (1300px and up):* in the margins beside their lines, alternating by line position.
+  Notes on the 1st, 3rd, 5th… ingredient or step go on the right and those on the 2nd, 4th, 6th…
+  on the left, so neighbouring lines always land on opposite sides. Left-margin notes sit past the
+  bullets and step numbers and are right-aligned, so they hug the text. The spot to write appears
+  on the side its note will go.
+- When notes in the same margin are close together, a note moves down just enough to clear the
+  one above (a few lines of JavaScript, rerun on resize and once the handwriting fonts load).
+- *Narrower windows and phones:* under the line.
+
+** Alternatives considered
+
+- *Keep the Google Docs look* from 0005. Works, but reads as a website, not a cookbook.
+- *Show every note on the line at once.* Most book-like, but a busy line becomes a wall of
+  scribbles, and in the margin the notes run into the next lines' notes.
+- *Click a line to open its notes, handwritten, with a "Notes from [Mom ▾]" dropdown* to pick the
+  writer. This was built first (2026-12-16). Notes you have to know to click for aren't really
+  margin notes, and it kept a close ×, a circled count, the dropdown, and Add, Edit and Delete links.
+- *Tabs or chips with each writer's name.* Fine with two or three people, but they wrap badly in
+  the narrow margin.
+- *Other ways to pick whose note shows:* a "whose copy?" picker for the whole page (can't mix
+  people line by line); tapping the signature to cycle (hard to discover, slow with several
+  writers); colored ticks to tap (muddy past five or six); overlapping paper slips (bulky on
+  phones); swiping (nothing on the page says it's there).
+- *A handwriting font per person, chosen for them.* Turned down because someone would have to pick
+  a font for each family member. 0011 later let each person pick their own.
+- *All notes in the right margin.* The first always-showing version did this. When neighbouring
+  lines both had notes, the lower one was pushed down beside the wrong line, while the left margin
+  sat empty.
+- *Alternate in page order among lines that have notes* (first note right, second left…). Packs
+  notes best, but adding or erasing a note flips every note below it to the other side, and
+  starting to write would rearrange the page while you write.
+- *CSS floats for the margin* (as in Tufte CSS), which stack without overlapping and need no
+  JavaScript. They need the note before the line's text in the page, which puts it above the line
+  on phones and reads it before the line to screen readers.
+
+** Consequences
+
+- Web fonts to download (cached after the first visit). If one fails to load, notes fall back to a
+  system handwriting font, then the default cursive.
+- Each busy line gets a short pencil line of names, and phones get longer recipe pages, since every
+  line's note shows under it.
+- Picking a name isn't remembered between visits; each visit starts with the most recent notes.
+- Notes never change sides when someone writes or erases one. Notes on lines two apart (e.g. steps
+  1 and 3) share a margin, so a long note can still push the next one down.
+- The left margin needs the same room as the right; at exactly 1300px both just fit.

@@ -5,9 +5,9 @@
 
 ** Context
 
-Since 0007 the site shows each person's latest note on a line and, when you write on a line you've
+Since 0006 the site shows each person's latest note on a line and, when you write on a line you've
 written on before, changes your note there instead of adding another. But the Sheet could still
-hold several notes from one person on one line: older notes from before 0007, and new ones if you
+hold several notes from one person on one line: older notes from before then, and new ones if you
 wrote on the same line from two devices, since each only knows what it loaded. Those extra notes
 are invisible on the site and just clutter the Sheet.
 

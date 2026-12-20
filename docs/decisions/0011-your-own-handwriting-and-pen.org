@@ -1,6 +1,6 @@
 * 0011. Your own handwriting and pen color
 
-- *Status:* Accepted. Changes the handwriting part of [[file:0006-handwritten-margin-notes.org][0006]]: notes are now in
+- *Status:* Accepted. Changes the handwriting part of [[file:0006-how-margin-notes-look.org][0006]]: notes are now in
   each writer's chosen hand and ink instead of everyone's in Caveat and blue-black.
 - *Date:* 2026-12-19
 

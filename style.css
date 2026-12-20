@@ -837,6 +837,71 @@ textarea {
   margin-top: 1.5rem;
 }
 
+/* Cooking mode, at the top of the recipe: an on/off switch for keeping the screen on. It slides
+   right and turns terracotta when on. */
+.cooking-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.cooking-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.2rem 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 2.3em;
+  height: 1.3em;
+  border: 1px solid var(--field-border);
+  border-radius: 1em;
+  background: var(--rule);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 0.1em;
+  left: 0.1em;
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  background: var(--field);
+  box-shadow: 0 1px 2px var(--shadow);
+  transition: transform 0.15s;
+}
+
+.cooking-switch:hover .switch-track {
+  border-color: var(--quiet);
+}
+
+.cooking-switch[aria-checked="true"] .switch-track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.cooking-switch[aria-checked="true"] .switch-thumb {
+  transform: translateX(1em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-track,
+  .switch-thumb {
+    transition: none;
+  }
+}
+
 .recipe-meta {
   color: var(--quiet);
 }
@@ -878,7 +943,7 @@ textarea {
   font-weight: 700;
 }
 
-/* --- Line notes: handwritten in the margin, like notes in a well-used cookbook (decision 0007) ---
+/* --- Line notes: handwritten in the margin, like notes in a well-used cookbook (decision 0006) ---
    No boxes, counts or buttons: just a pen underline on the line and the latest note beside it. */
 .line-hint {
   margin: 1.2rem 0 -0.8rem;

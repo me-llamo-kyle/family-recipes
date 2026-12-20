@@ -52,6 +52,8 @@ const state = {
   // Whose note shows on a line, if someone other than the latest writer was picked:
   // { "steps:1": "mom" } (lowercased names).
   lineAuthors: {},
+  // Cooking mode: the screen stays on while the recipe is open. Off again on leaving it.
+  cooking: false,
   // A message to show after the next navigation: { text, isError }.
   flash: null
 };
@@ -345,6 +347,7 @@ function enterRoute() {
   state.confirmDeleteNoteId = null;
   state.openLine = null;
   state.lineAuthors = {};
+  setCooking(false);
   closeMenu();
   closePenPanel();
 
@@ -526,6 +529,70 @@ function toggleFavorite() {
   });
 }
 
+// --- Cooking mode ---
+// A switch at the top of each recipe keeps the screen from dimming or locking while you cook (the
+// Screen Wake Lock API). It starts off on every recipe and turns off when you leave, so a forgotten
+// one doesn't keep a phone awake all day. It isn't automatic because recipes get opened to read or
+// plan as often as to cook. Browsers without the API don't show it.
+const CAN_KEEP_SCREEN_ON = "wakeLock" in navigator;
+let wakeLock = null;
+
+const cookingHint = (on) => (on ? "Your screen will stay on." : "Keeps your screen on while you cook.");
+
+// A button that looks and reads (role="switch") like an on/off switch. The words are part of it,
+// so tapping "Cooking mode" flips it too.
+function cookingSwitchHtml() {
+  if (!CAN_KEEP_SCREEN_ON) return "";
+  const on = state.cooking;
+  return `<p class="cooking-row"><button type="button" class="cooking-switch" role="switch" data-action="toggle-cooking" aria-checked="${on}" aria-describedby="cooking-hint"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>Cooking mode</button> <span id="cooking-hint" class="quiet small">${cookingHint(on)}</span></p>`;
+}
+
+// Like the star: only the switch and its hint change, so keyboard focus stays on the switch.
+function showCooking() {
+  const toggle = el.recipeArticle.querySelector(".cooking-switch");
+  if (!toggle) return;
+  toggle.setAttribute("aria-checked", String(state.cooking));
+  document.getElementById("cooking-hint").textContent = cookingHint(state.cooking);
+}
+
+function setCooking(on) {
+  state.cooking = on;
+  showCooking();
+  if (on) {
+    keepScreenOn();
+  } else if (wakeLock) {
+    const lock = wakeLock;
+    wakeLock = null;
+    lock.release();
+  }
+}
+
+// Asks the browser to keep the screen on. It lets go by itself when the page is hidden (switching
+// apps, locking the phone), so this asks again when the page comes back.
+async function keepScreenOn() {
+  if (wakeLock) return;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    // Cooking mode was turned off, or you left the recipe, while asking (or an earlier ask won).
+    if (!state.cooking || wakeLock) {
+      lock.release();
+      return;
+    }
+    wakeLock = lock;
+    lock.addEventListener("release", () => {
+      if (wakeLock === lock) wakeLock = null;
+    });
+  } catch (err) {
+    if (!state.cooking) return;
+    setCooking(false);
+    showMessage("This browser wouldn’t keep the screen on. Battery saver can stop it.", true);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (state.cooking && document.visibilityState === "visible") keepScreenOn();
+});
+
 // --- One Recipe ---
 const LINE_SECTIONS = { ingredients: { ordered: false }, steps: { ordered: true } };
 
@@ -619,7 +686,7 @@ function lineItemRenderer(section, placed) {
 
 // One note shows per line, signed like a note in a family cookbook. Anyone else who wrote on the
 // line is listed after the signature in pencil ("also Alex, Sam"); tapping a name shows their
-// latest note instead (decision 0007).
+// latest note instead (decision 0006).
 function marginNoteHtml(n, others, side) {
   const names = others
     .map((w) => `<button type="button" class="margin-name" data-action="show-author" data-author="${escapeHtml(w.key)}" aria-label="Show ${escapeHtml(w.note.author_name.trim())}’s note">${escapeHtml(w.note.author_name.trim())}</button>`)
@@ -701,6 +768,7 @@ function renderRecipe(recipe) {
 
   el.recipeArticle.innerHTML = `
     <header class="recipe-header">
+      ${cookingSwitchHtml()}
       ${hasText(recipe.category) ? `<p class="eyebrow">${escapeHtml(recipe.category.trim())}</p>` : ""}
       <div class="title-row">
         <h1>${escapeHtml(recipe.title)}</h1>
@@ -962,6 +1030,10 @@ el.recipeArticle.addEventListener("click", (e) => {
   const button = e.target.closest("[data-action]");
   if (button?.dataset.action === "toggle-favorite") {
     toggleFavorite();
+    return;
+  }
+  if (button?.dataset.action === "toggle-cooking") {
+    setCooking(!state.cooking);
     return;
   }
   if (button) {
@@ -1360,6 +1432,7 @@ document.getElementById("btn-logout").addEventListener("click", () => {
   state.notes = [];
   state.favorites = [];
   state.people = {};
+  setCooking(false);
   closeMenu();
   closePenPanel();
   showMessage("");

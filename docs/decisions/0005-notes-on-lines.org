@@ -1,6 +1,6 @@
 * 0005. Notes on single ingredients and steps
 
-- *Status:* Accepted. The look of line notes was changed by [[file:0006-handwritten-margin-notes.org][0006]].
+- *Status:* Accepted. The look of line notes was changed by [[file:0006-how-margin-notes-look.org][0006]].
 - *Date:* 2026-12-15
 
 ** Context

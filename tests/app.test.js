@@ -446,6 +446,127 @@ describe("favorites", () => {
   });
 });
 
+describe("cooking mode", () => {
+  const button = () => app.$("#recipe-article .cooking-switch");
+  const isOn = () => button().getAttribute("aria-checked") === "true";
+
+  test("a Cooking mode switch is at the top of the recipe, off to start", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    assert.equal(app.$(".recipe-header").firstElementChild, button().closest(".cooking-row"));
+    assert.equal(button().getAttribute("role"), "switch");
+    assert.equal(button().textContent, "Cooking mode");
+    assert.equal(isOn(), false);
+    assert.match(app.$("#cooking-hint").textContent, /Keeps your screen on/);
+    assert.equal(app.wakeLock.requests, 0);
+  });
+
+  test("tapping it keeps the screen on, and tapping again lets it go", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    button().focus();
+    button().click();
+    assert.equal(isOn(), true);
+    await app.settle();
+    assert.equal(app.wakeLock.held.length, 1);
+    assert.equal(app.wakeLock.held[0].type, "screen");
+    assert.match(app.$("#cooking-hint").textContent, /will stay on/);
+    assert.equal(app.document.activeElement, button(), "focus stays on the switch");
+
+    button().click();
+    await app.settle();
+    assert.equal(isOn(), false);
+    assert.equal(app.wakeLock.held.length, 0);
+    assert.equal(app.wakeLock.requests, 1);
+  });
+
+  for (const [where, hash] of [["the recipe list", "#/"], ["another recipe", "#/recipe/r2"], ["favorites", "#/favorites"], ["the edit page", "#/edit/r1"]]) {
+    test(`going to ${where} turns it off`, async () => {
+      app = await loadApp({ seed: seed() });
+      await app.go("#/recipe/r1");
+      button().click();
+      await app.settle();
+      await app.go(hash);
+      assert.equal(app.wakeLock.held.length, 0);
+      assert.equal(app.state.cooking, false);
+      await app.go("#/recipe/r1");
+      assert.equal(isOn(), false, "it's off when you come back");
+      assert.equal(app.wakeLock.held.length, 0);
+    });
+  }
+
+  test("redrawing the recipe (writing a note) leaves it on", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    button().click();
+    await app.settle();
+    app.$('[data-line-section="steps"][data-line-index="1"] .line-text').click();
+    assert.ok(app.$("#line-note-text"));
+    assert.equal(isOn(), true);
+    assert.equal(app.wakeLock.held.length, 1);
+    assert.equal(app.wakeLock.requests, 1);
+  });
+
+  test("after switching away and back, it asks to keep the screen on again", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    button().click();
+    await app.settle();
+    app.wakeLock.setPageVisible(false);
+    assert.equal(app.wakeLock.held.length, 0);
+    app.wakeLock.setPageVisible(true);
+    await app.settle();
+    assert.equal(app.wakeLock.held.length, 1);
+    assert.equal(isOn(), true);
+  });
+
+  test("switching away and back doesn't turn it on if it was off", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    app.wakeLock.setPageVisible(false);
+    app.wakeLock.setPageVisible(true);
+    await app.settle();
+    assert.equal(app.wakeLock.requests, 0);
+  });
+
+  test("leaving before the browser answers still lets the screen go", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    button().click();
+    app.window.location.hash = "#/";
+    await app.settle();
+    assert.equal(app.wakeLock.requests, 1);
+    assert.equal(app.wakeLock.held.length, 0);
+  });
+
+  test("if the browser says no, it turns back off and says why", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    app.wakeLock.fail = new app.window.Error("NotAllowedError");
+    button().click();
+    await app.settle();
+    assert.equal(isOn(), false);
+    assert.match(app.message(), /wouldn’t keep the screen on/);
+  });
+
+  test("signing out turns it off", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    button().click();
+    await app.settle();
+    app.$("#btn-menu").click();
+    app.$("#btn-logout").click();
+    assert.equal(app.wakeLock.held.length, 0);
+  });
+
+  test("browsers that can't keep the screen on don't show the switch", async () => {
+    app = await loadApp({ seed: seed(), wakeLock: false });
+    await app.go("#/recipe/r1");
+    assert.equal(button(), null);
+    assert.ok(app.$(".recipe-header h1"));
+  });
+});
+
 describe("loading", () => {
   test("while a request is in flight, the Loading message and thinking robot show", async () => {
     app = await loadApp({ seed: seed(), latency: 20 });

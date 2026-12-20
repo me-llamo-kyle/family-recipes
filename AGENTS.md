@@ -41,8 +41,11 @@ npm run deploy:prod            # same for the real one; asks for confirmation
   update `Code.gs`, the fake backend in `tests/helpers.js` (same response shape) and the tests on
   both sides.
 - **Record real decisions as a new ADR** in `docs/decisions/` (copy `template.org`, next number, add it
-  to the index). Small UI tweaks don't need one. A new record starts as **Proposed**; while the work
-  is uncommitted, revise it freely as the feature changes rather than stacking up new records.
+  to the index) only when a choice touches the Sheet or backend, or is hard to reverse (a data
+  format, a dependency, who can do what). How something looks or behaves on the page doesn't need
+  one, even for a new feature: explain it in a code comment and the ROADMAP "Done" entry. A new
+  record starts as **Proposed**; while the work is uncommitted, revise it freely as the feature
+  changes rather than stacking up new records.
   Mark it **Accepted** in the commit that ships the work. If you find a Proposed record whose work
   is already committed, ask Kyle before changing it. Don't rewrite an Accepted record: write a new
   one and mark the old one as changed or superseded.

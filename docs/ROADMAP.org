@@ -7,7 +7,6 @@ Ideas and plans. When something here gets built and involves a real choice, reco
 
 Agreed ideas, not built yet:
 
-- Keep the screen awake while a recipe is open (Screen Wake Lock API), for cooking.
 - Photo thumbnails on the recipe list.
 - Delete a recipe from the site. For now, delete the row in the Sheet.
 
@@ -53,13 +52,14 @@ and anything self-hosted (a server to run and update).
 
 ** Done
 
+- *2026-12-19:* cooking mode: a switch at the top of each recipe keeps the screen from dimming or locking while you cook. It turns off when you leave the recipe, and isn't shown in browsers that can't do it.
 - *2026-12-19:* your own handwriting and pen: tap your name in the header (written in your hand) to pick one of five handwritings and six pen colors. Your line notes are written in it for everyone, and it's kept in a new People tab in the Sheet, so it follows you across devices (decision 0011).
 - *2026-12-19:* favorites: a star beside each recipe's title adds it to your own list, kept in the Sheet so it follows you across devices. The list opens from a new ☰ menu in the header, which also holds Sign out (decision 0010).
 - *2026-12-18:* one note per person per line: writing on a line again replaces your note there, rewriting a note dates it now, and ~removeOlderLineNotes~ tidies up older notes already in the Sheet (decision 0009).
 - *2026-12-18:* the header (and the test banner) stays at the top of the window while scrolling. "Add a recipe" moved from the header to the recipe list, so on phones the header is one row (your name and Sign out beside the title).
-- *2026-12-18:* on wide windows, line notes alternate between the left and right margins (decision 0008).
+- *2026-12-18:* on wide windows, line notes alternate between the left and right margins (decision 0006).
 - *2026-12-18:* redrawing a recipe keeps its photo, and photo links that fail to load stay hidden, so the page doesn't jump when you pick whose note shows.
-- *2026-12-18:* line notes always show, like ink in the margin: one note per line, with the other writers listed in pencil after the signature ("also Alex, Sam"); tap a name to see theirs. No count, dropdown or buttons. Tap a line to write, change or erase your note (decision 0007).
+- *2026-12-18:* line notes always show, like ink in the margin: one note per line, with the other writers listed in pencil after the signature ("also Alex, Sam"); tap a name to see theirs. No count, dropdown or buttons. Tap a line to write, change or erase your note (decision 0006).
 - *2026-12-16:* line notes are handwritten in the margin (Caveat, pen ink), with a "Notes from" picker when several people wrote on a line (decision 0006).
 - *2026-12-15:* ~npm run deploy:test~ / ~deploy:prod~ deploy ~Code.gs~ with clasp instead of pasting it into the editor.
 - *2026-12-15:* notes on single ingredients and steps, shown like document comments (decision 0005). The bottom section is now "Comments".
