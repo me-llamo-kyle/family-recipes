@@ -7,7 +7,7 @@ Ideas and plans. When something here gets built and involves a real choice, reco
 
 Agreed ideas, not built yet:
 
-- Photo thumbnails on the recipe list.
+- Nothing right now. Pick from the ideas below.
 
 ** Ideas
 
@@ -25,6 +25,18 @@ Unsorted, not agreed yet:
 - Scale servings (needs ingredient quantities parsed out of the text; see decision 0004).
 - Upload your own photos. They'd need storage, e.g. Google Drive through Apps Script.
 - Side-by-side ingredients and steps on big screens.
+- *Smaller thumbnail files,* if the recipe list feels slow on phones. The thumbnails are the full
+  photos shrunk on screen (often 100–500 KB each), loaded as they scroll into view. Storing small
+  ones would take almost no room (about 5–10 KB each), but Apps Script can't resize images, so the
+  work is in making them. Options, simplest first:
+  - An image-resizing service such as wsrv.nl (~https://wsrv.nl/?url=…&w=104&h=104&fit=cover~): a
+    one-line change in ~app.js~, nothing stored. But it relies on a free outside service, which
+    sees the photo links, and sites that block their photos elsewhere may block it too.
+  - Let Drive make them: save each photo to Drive and use the thumbnail it generates. Less control
+    over size, and it may need "anyone with the link" sharing, so that would need a decision record.
+  - Resize in the browser on save: the backend fetches the photo (most sites won't let a page's
+    ~<canvas>~ read their photos), the browser shrinks it and sends it back to be stored. The most
+    code; it also needs a one-off run for existing recipes, and redoing when a photo link changes.
 
 ** Possible backend upgrades
 
@@ -51,6 +63,7 @@ and anything self-hosted (a server to run and update).
 
 ** Done
 
+- *2026-12-19:* photo thumbnails: each recipe in the recipe list and favorites has a small square of its photo beside the title (tap it to open the recipe). Recipes without a photo, or whose photo won't load, show the title's first letter instead, so the titles line up. Photos load as they scroll into view.
 - *2026-12-19:* delete a recipe from the site: *Delete recipe* on the edit page opens an “Are you sure?” dialog, so it takes two clicks. The recipe moves to a new Deleted recipes tab in the Sheet, with who deleted it and when, so it can be put back (decision 0012).
 - *2026-12-19:* cooking mode: a switch at the top of each recipe keeps the screen from dimming or locking while you cook. It turns off when you leave the recipe, and isn't shown in browsers that can't do it.
 - *2026-12-19:* your own handwriting and pen: tap your name in the header (written in your hand) to pick one of five handwritings and six pen colors. Your line notes are written in it for everyone, and it's kept in a new People tab in the Sheet, so it follows you across devices (decision 0011).

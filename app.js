@@ -433,9 +433,36 @@ function renderList() {
   el.recipeList.innerHTML = recipesByCategoryHtml(matches, { markFavorites: true });
 }
 
+// A small square of the recipe's photo, cropped to fit, beside its title in the lists. Recipes
+// without a photo (or whose photo won't load) get the first letter of their title instead, so the
+// titles still line up. Photos load only as they scroll into view, since recipe sites' photos are
+// full size. The title link stretches over the whole row (see style.css), so tapping the photo
+// opens the recipe too, without a second link for screen readers to read out.
+function thumbnailHtml(recipe) {
+  const initial = escapeHtml((String(recipe.title ?? "").match(/[\p{L}\p{N}]/u)?.[0] ?? "").toUpperCase());
+  const hasPhoto = isWebUrl(recipe.image_url) && !brokenPhotos.has(recipe.image_url);
+  const photo = hasPhoto
+    ? `<img src="${escapeHtml(recipe.image_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
+    : "";
+  return `<span class="thumb${hasPhoto ? "" : " no-photo"}" data-initial="${initial}" aria-hidden="true">${photo}</span>`;
+}
+
+// A thumbnail that fails to load is swapped for the letter, and left out from then on.
+function dropBrokenThumbnail(e) {
+  if (e.target.tagName !== "IMG" || !e.target.parentElement?.classList.contains("thumb")) return;
+  brokenPhotos.add(e.target.getAttribute("src"));
+  e.target.parentElement.classList.add("no-photo");
+  e.target.remove();
+}
+
+// Load errors don't bubble, so these listen while the event travels down instead.
+el.recipeList.addEventListener("error", dropBrokenThumbnail, true);
+el.favoritesList.addEventListener("error", dropBrokenThumbnail, true);
+
 // Recipes grouped by category, categories A–Z with recipes without one last under "Other", and
-// titles A–Z within each. Used by the recipe list and the favorites list. Each recipe shows how
-// many comments and notes it has, and with `markFavorites`, a small star if it's one of yours.
+// titles A–Z within each. Used by the recipe list and the favorites list. Each recipe has a
+// thumbnail, how many comments and notes it has, and with `markFavorites`, a small star if it's one
+// of yours.
 function recipesByCategoryHtml(recipes, { markFavorites = false } = {}) {
   const labels = categoryLabels();
   const groups = new Map();
@@ -462,7 +489,7 @@ function recipesByCategoryHtml(recipes, { markFavorites = false } = {}) {
           ].filter(Boolean);
           const countText = counts.map((c) => ` <span class="quiet">· ${c}</span>`).join("");
           const mark = markFavorites && isFavorite(r.recipe_id) ? ` ${favoriteMarkHtml()}` : "";
-          return `<li><a href="${recipeHref(r.recipe_id)}">${escapeHtml(r.title)}</a>${mark}${countText}</li>`;
+          return `<li>${thumbnailHtml(r)}<span class="recipe-line"><a href="${recipeHref(r.recipe_id)}" class="recipe-link">${escapeHtml(r.title)}</a>${mark}${countText}</span></li>`;
         })
         .join("");
       return `<h2 class="category-heading">${escapeHtml(group.name)}</h2><ul class="recipe-list">${items}</ul>`;

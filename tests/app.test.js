@@ -331,6 +331,12 @@ describe("favorites", () => {
     assert.equal(app.$("#favorites-list .favorite-mark"), null);
   });
 
+  test("the list has thumbnails too", async () => {
+    app = await loadApp({ seed: withFavorites(fav("r1"), fav("r3")) });
+    await app.go("#/favorites");
+    assert.deepEqual(app.$$("#favorites-list .thumb").map((t) => t.querySelector("img")?.getAttribute("src") ?? t.dataset.initial), ["B", "https://food.example/l.jpg"]);
+  });
+
   test("with no favorites yet, the list says how to add one", async () => {
     app = await loadApp({ seed: seed() });
     await app.go("#/favorites");
@@ -610,6 +616,40 @@ describe("recipe list", () => {
     const row = (title) => app.$$("#recipe-list li").find((li) => li.textContent.includes(title)).textContent;
     assert.match(row("Lasagna"), /· 2 comments · 4 notes$/);
     assert.doesNotMatch(row("Apple Pie"), /comment|note/);
+  });
+
+  test("each recipe has a thumbnail of its photo, loaded lazily, or its first letter if it has none", async () => {
+    const s = seed();
+    s.recipes[1].title = "“apple” pie";
+    s.recipes[2].image_url = "javascript:alert(1)";
+    app = await loadApp({ seed: s });
+    const thumb = (title) => app.$$("#recipe-list li").find((li) => li.textContent.includes(title)).querySelector(".thumb");
+
+    const lasagna = thumb("Lasagna");
+    assert.equal(lasagna.querySelector("img").getAttribute("src"), "https://food.example/l.jpg");
+    assert.equal(lasagna.querySelector("img").getAttribute("loading"), "lazy");
+    assert.equal(lasagna.querySelector("img").getAttribute("alt"), "");
+    assert.ok(!lasagna.classList.contains("no-photo"));
+
+    assert.ok(thumb("apple").classList.contains("no-photo"));
+    assert.equal(thumb("apple").dataset.initial, "A", "skips the quote mark and capitalizes");
+    assert.equal(thumb("Brownies").querySelector("img"), null, "only web links become photos");
+    assert.equal(thumb("Brownies").dataset.initial, "B");
+    assert.equal(lasagna.getAttribute("aria-hidden"), "true");
+    assert.deepEqual(titles(), ["“apple” pie", "Brownies", "Lasagna", "Mystery Stew"], "one link per recipe");
+  });
+
+  test("a thumbnail that fails to load shows the letter, and isn't tried again", async () => {
+    app = await loadApp({ seed: seed() });
+    app.$("#recipe-list .thumb img").dispatchEvent(new app.window.Event("error"));
+    const lasagna = () => app.$$("#recipe-list li").find((li) => li.textContent.includes("Lasagna")).querySelector(".thumb");
+    assert.ok(lasagna().classList.contains("no-photo"));
+    assert.equal(lasagna().querySelector("img"), null);
+
+    app.type(app.$("#search"), "lasagna");
+    assert.equal(lasagna().querySelector("img"), null, "not tried again when the list redraws");
+    await app.go("#/recipe/r1");
+    assert.equal(app.$(".recipe-photo"), null, "or on the recipe page");
   });
 
   test("search matches titles and ingredients", async () => {
