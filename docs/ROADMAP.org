@@ -13,6 +13,8 @@ Agreed ideas, not built yet:
 
 Unsorted, not agreed yet:
 
+- *Tags*. Generalizing the Favorites list, allow each user to add any number of tags to a recipe.
+  Then have a way to filter recipes by tags.
 - *Print-friendly recipe page.* ~@media print~ styles: hide the header, notes form and buttons;
   keep the photo small; fit on one page where possible.
 - *Ratings or "made it" counts.* Let people mark that they cooked a recipe (and maybe rate it),
