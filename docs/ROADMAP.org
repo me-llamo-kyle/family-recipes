@@ -17,9 +17,11 @@ Unsorted, not agreed yet:
   Then have a way to filter recipes by tags.
 - *Print-friendly recipe page.* ~@media print~ styles: hide the header, notes form and buttons;
   keep the photo small; fit on one page where possible.
-- *Ratings or "made it" counts.* Let people mark that they cooked a recipe (and maybe rate it),
-  and show the count on the list. Probably a new ~Ratings~ tab like the book club's ~Reviews~:
-  one row per person per recipe.
+- +*Ratings or "made it" counts.* Let people mark that they cooked a recipe (and maybe rate it),+
+  +and show the count on the list. Probably a new ~Ratings~ tab like the book club's ~Reviews~:+
+  +one row per person per recipe.+
+  - Kyle :: Probably not that useful - in a family setting probably everything would just get rated
+    five stars
 - *Bookmarklet import* for sites that block Google's servers (see decision 0002), if that turns
   out to be common.
 - Show who last edited a recipe and when.
