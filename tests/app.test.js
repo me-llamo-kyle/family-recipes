@@ -755,6 +755,21 @@ describe("recipe page", () => {
     assert.match(app.$("#notes-list .note-author").textContent, /<i>Eve<\/i>/);
   });
 
+  test("Print, on the row with Edit recipe, opens the browser's print dialog without opening a line", async () => {
+    app = await loadApp({ seed: lineSeed() });
+    await app.go("#/recipe/r1");
+    let prints = 0;
+    app.window.print = () => prints++;
+
+    const print = app.$$(".recipe-actions button").find((b) => b.textContent === "Print");
+    assert.ok(print);
+    assert.equal(print.previousElementSibling.textContent, "Edit recipe");
+    print.click();
+    assert.equal(prints, 1);
+    assert.equal(app.state.openLine, null);
+    assert.equal(app.calls.length, 1); // just the first load
+  });
+
   test("an unknown recipe falls back to the list with a message", async () => {
     app = await loadApp({ seed: seed() });
     await app.go("#/recipe/nope");

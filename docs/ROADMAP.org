@@ -15,8 +15,6 @@ Unsorted, not agreed yet:
 
 - *Tags*. Generalizing the Favorites list, allow each user to add any number of tags to a recipe.
   Then have a way to filter recipes by tags.
-- *Print-friendly recipe page.* ~@media print~ styles: hide the header, notes form and buttons;
-  keep the photo small; fit on one page where possible.
 - +*Ratings or "made it" counts.* Let people mark that they cooked a recipe (and maybe rate it),+
   +and show the count on the list. Probably a new ~Ratings~ tab like the book club's ~Reviews~:+
   +one row per person per recipe.+
@@ -67,6 +65,7 @@ and anything self-hosted (a server to run and update).
 
 ** Done
 
+- *2026-12-23:* printing a recipe: a *Print* button at the right of the *Edit recipe* row (Ctrl+P works too) prints just the recipe, in 11pt type, with the photo small at the top right. Line notes print under their lines in their writers' handwriting; comments print only if there are any. The header, buttons, Cooking mode and forms are left out, and a line stays on the same page as its note.
 - *2026-12-19:* photo thumbnails: each recipe in the recipe list and favorites has a small square of its photo beside the title (tap it to open the recipe). Recipes without a photo, or whose photo won't load, show the title's first letter instead, so the titles line up. Photos load as they scroll into view.
 - *2026-12-19:* delete a recipe from the site: *Delete recipe* on the edit page opens an “Are you sure?” dialog, so it takes two clicks. The recipe moves to a new Deleted recipes tab in the Sheet, with who deleted it and when, so it can be put back (decision 0012).
 - *2026-12-19:* cooking mode: a switch at the top of each recipe keeps the screen from dimming or locking while you cook. It turns off when you leave the recipe, and isn't shown in browsers that can't do it.

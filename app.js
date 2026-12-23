@@ -808,7 +808,7 @@ function renderRecipe(recipe) {
         ${starButtonHtml(recipe)}
       </div>
       ${meta.length ? `<p class="recipe-meta">${meta.join(" · ")}</p>` : ""}
-      <p><a href="#/edit/${encodeURIComponent(recipe.recipe_id)}" class="button small">Edit recipe</a></p>
+      <p class="recipe-actions"><a href="#/edit/${encodeURIComponent(recipe.recipe_id)}" class="button small">Edit recipe</a> <button type="button" class="button small print-button" data-action="print">Print</button></p>
     </header>
     ${photo}
     ${hasText(recipe.description) ? `<p class="description">${escapeHtml(recipe.description.trim())}</p>` : ""}
@@ -1067,6 +1067,12 @@ el.recipeArticle.addEventListener("click", (e) => {
   }
   if (button?.dataset.action === "toggle-cooking") {
     setCooking(!state.cooking);
+    return;
+  }
+  // Ctrl+P works too; the button is for phones and anyone who doesn't know it. What the printout
+  // leaves out is in the @media print styles at the end of style.css.
+  if (button?.dataset.action === "print") {
+    window.print();
     return;
   }
   if (button) {
