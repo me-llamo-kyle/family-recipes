@@ -31,7 +31,7 @@ const normalizeTag = (text) => String(text ?? "").trim().toLowerCase().replace(/
   .replace(/-+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
 
 function createFakeBackend(seed = {}, imports = {}) {
-  const db = { recipes: [], notes: [], favorites: [], tags: [], people: [], deletedRecipes: [], ...structuredClone(seed) };
+  const db = { recipes: [], notes: [], favorites: [], wantToTry: [], tags: [], people: [], deletedRecipes: [], ...structuredClone(seed) };
   let nextId = 1;
   const id = (prefix) => `${prefix}-new${nextId++}`;
 
@@ -41,6 +41,7 @@ function createFakeBackend(seed = {}, imports = {}) {
       recipes: db.recipes,
       notes: db.notes,
       favorites: db.favorites.filter((f) => sameName(f.person_name, b.author_name ?? "")),
+      want_to_try: db.wantToTry.filter((w) => sameName(w.person_name, b.author_name ?? "")),
       tags: db.tags,
       people: db.people
     }),
@@ -109,6 +110,17 @@ function createFakeBackend(seed = {}, imports = {}) {
       }
       if (b.favorite !== true) db.favorites = db.favorites.filter((f) => !mine(f));
       return { recipe_id: b.recipe_id, favorite: b.favorite === true };
+    },
+
+    setWantToTry: (b) => {
+      if (!String(b.author_name ?? "").trim()) return { ok: false, error: "Missing your name. Try signing out and back in." };
+      const mine = (w) => w.recipe_id === b.recipe_id && sameName(w.person_name, b.author_name);
+      if (b.want === true && !db.wantToTry.some(mine)) {
+        if (!db.recipes.some((r) => r.recipe_id === b.recipe_id)) return { ok: false, error: "Recipe not found. It may have been deleted." };
+        db.wantToTry.push({ recipe_id: b.recipe_id, person_name: b.author_name.trim(), timestamp: new Date().toISOString() });
+      }
+      if (b.want !== true) db.wantToTry = db.wantToTry.filter((w) => !mine(w));
+      return { recipe_id: b.recipe_id, want: b.want === true };
     },
 
     setTag: (b) => {
@@ -200,7 +212,7 @@ function installFakeDialog(window) {
 /**
  * Boots the app in jsdom.
  * @param {object} opts
- * @param {object} [opts.seed] initial backend data ({ recipes, notes, favorites, tags, people })
+ * @param {object} [opts.seed] initial backend data ({ recipes, notes, favorites, wantToTry, tags, people })
  * @param {object} [opts.imports] canned importRecipe results by URL
  * @param {boolean} [opts.loggedIn=true] pre-store a user name + access key so the app skips the login screen
  * @param {string} [opts.userName="Kyle"]
@@ -287,7 +299,7 @@ async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", late
     },
 
     visibleView() {
-      return ["login-view", "list-view", "favorites-view", "tags-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
+      return ["login-view", "list-view", "favorites-view", "want-to-try-view", "tags-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
     },
 
     message: () => (app.$("#global-msg").classList.contains("hidden") ? "" : app.$("#global-msg").textContent),

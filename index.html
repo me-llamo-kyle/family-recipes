@@ -41,6 +41,7 @@
             </button>
             <ul id="site-menu" class="menu-list hidden">
               <li><a href="#/favorites">Favorites</a></li>
+              <li><a href="#/want-to-try">Want to try</a></li>
               <li><a href="#/tags">Tags</a></li>
               <li><button type="button" id="btn-logout">Sign out</button></li>
             </ul>
@@ -88,7 +89,14 @@
       <div id="favorites-list"></div>
     </section>
 
-    <!-- VIEW 2c: TAGS (opened from the header menu): pick tags to see their recipes -->
+    <!-- VIEW 2c: RECIPES YOU WANT TO TRY (opened from the header menu) -->
+    <section id="want-to-try-view" class="hidden">
+      <h1>Want to try</h1>
+      <p id="want-to-try-summary" class="quiet"></p>
+      <div id="want-to-try-list"></div>
+    </section>
+
+    <!-- VIEW 2d: TAGS (opened from the header menu): pick tags to see their recipes -->
     <section id="tags-view" class="hidden">
       <h1>Tags</h1>
       <div id="tag-filter" class="tag-chips" role="group" aria-label="Show recipes tagged"></div>

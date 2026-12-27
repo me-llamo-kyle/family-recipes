@@ -1,0 +1,43 @@
+* 0014. A "Want to try" list, per person, in the Sheet
+
+- *Status:* Accepted
+- *Date:* 2026-12-26
+
+** Context
+
+Favorites (decision 0010) are for recipes people make and love. People also want to keep track of
+recipes they haven't made yet but mean to, without mixing them in with favorites. Tags can't do
+it: they're shared by everyone (decision 0013), and this list is personal.
+
+** Decision
+
+- *A new ~Want to try~ tab* with the same columns as Favorites: ~recipe_id~, ~person_name~,
+  ~timestamp~, one row per person per recipe. Names match ignoring capitalization.
+- *It works exactly like favorites:* ~fetchData~ returns your own rows as ~want_to_try~, and a new
+  ~setWantToTry~ action takes ~want: true~ or ~false~ rather than toggling, so repeating it
+  changes nothing. The tab makes itself on first use; ~setupSheets~ creates it too. Favorites
+  and Want to try share their backend code (~setOnPersonalList~, ~readPersonalList~).
+- *The two lists are independent.* Starring a recipe doesn't take it off Want to try, and the
+  other way round; one tap never changes two lists.
+- *On the site:* a bookmark button just left of the star beside each recipe's title, filled in
+  the accent color when it's on your list. It changes as soon as it's tapped and changes back if
+  saving fails. Your want-to-try recipes get a small bookmark in the recipe list. The list itself
+  (~#/want-to-try~) is in the ☰ menu between Favorites and Tags.
+
+** Alternatives considered
+
+- *A ~list~ column at the end of Favorites* (blank for a favorite, ~try~ for want to try). No new
+  tab, and old rows keep working, but a tab called Favorites holding non-favorites is confusing
+  when looking at the Sheet, and every read and write would have to check the column.
+- *A shared "want-to-try" tag.* No backend change, but everyone would see and share one list.
+- *Taking a recipe off Want to try when it's starred.* Starring usually means you've made it, but
+  not always, and a tap that quietly changes a second list (with a second request that can fail)
+  is surprising. Easy to add later if people ask for it.
+
+** Consequences
+
+- One new tab. After deploying, run ~setupSheets~ once in each Apps Script project (optional, as
+  for Favorites).
+- As with favorites, the list belongs to a name, and deleting a recipe leaves its rows behind
+  (the site ignores them; they come back if the recipe is restored).
+- Older copies of the site just don't show the bookmark; nothing breaks.

@@ -79,9 +79,26 @@ describe("fetchData", () => {
     assert.deepEqual(b.post({ action: "fetchData", key: KEY }).favorites, []);
   });
 
-  test("works before the Favorites tab exists", () => {
+  test("works before the Favorites and Want to try tabs exist", () => {
     const res = backend().post({ action: "fetchData", key: KEY, author_name: "Kyle" });
     assert.deepEqual(res.favorites, []);
+    assert.deepEqual(res.want_to_try, []);
+  });
+
+  test("returns only the signed-in person's want-to-try list, kept apart from favorites", () => {
+    const s = sheets();
+    s.Favorites = [FAVORITE_HEADER, ["r2", "Kyle", "2026-11-04T12:00:00.000Z"]];
+    s["Want to try"] = [
+      FAVORITE_HEADER,
+      ["r1", "kyle", "2026-11-05T12:00:00.000Z"],
+      ["r2", "Alex", "2026-11-06T12:00:00.000Z"],
+      ["", "", ""]
+    ];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    const res = b.post({ action: "fetchData", key: KEY, author_name: "Kyle" });
+    assert.deepEqual(res.want_to_try, [{ recipe_id: "r1", person_name: "kyle", timestamp: "2026-11-05T12:00:00.000Z" }]);
+    assert.deepEqual(res.favorites.map((f) => f.recipe_id), ["r2"]);
+    assert.deepEqual(b.post({ action: "fetchData", key: KEY }).want_to_try, []);
   });
 
   test("returns everyone's tags, skipping blank rows", () => {
@@ -399,6 +416,46 @@ describe("setFavorite", () => {
   });
 });
 
+describe("setWantToTry", () => {
+  const mark = (b, fields) => b.post({ action: "setWantToTry", key: KEY, author_name: "Kyle", recipe_id: "r1", ...fields });
+
+  test("adding a recipe adds a plain-text row to the Want to try tab, creating it if needed", () => {
+    const b = backend();
+    assert.deepEqual(mark(b, { want: true, author_name: " Kyle " }), { ok: true, recipe_id: "r1", want: true });
+    const rows = b.sheets["Want to try"].rows;
+    assert.deepEqual(rows[0], FAVORITE_HEADER);
+    assert.deepEqual(rows[1].slice(0, 2), ["r1", "Kyle"]);
+    assert.match(rows[1][2], /^\d{4}-\d\d-\d\dT/);
+    assert.ok(b.sheets["Want to try"].textRows.has(2));
+    assert.equal(b.sheets["Want to try"].frozenRows, 1);
+    assert.equal(b.sheets.Favorites, undefined, "favorites aren't touched");
+  });
+
+  test("adding twice keeps one row", () => {
+    const b = backend();
+    mark(b, { want: true });
+    mark(b, { want: true, author_name: "KYLE" });
+    assert.equal(b.sheets["Want to try"].rows.length, 2);
+  });
+
+  test("taking it off removes the person's rows (any capitalization) and leaves others' alone", () => {
+    const s = sheets();
+    s["Want to try"] = [FAVORITE_HEADER, ["r1", "Alex", "x"], ["r1", "kyle", "x"], ["r2", "Kyle", "x"], ["r1", "Kyle", "x"]];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.deepEqual(mark(b, { want: false }), { ok: true, recipe_id: "r1", want: false });
+    assert.deepEqual(b.sheets["Want to try"].rows.slice(1).map((r) => r.slice(0, 2)), [["r1", "Alex"], ["r2", "Kyle"]]);
+    assert.equal(mark(b, { want: "yes" }).want, false, "anything but want: true takes it off");
+  });
+
+  test("needs a name and an existing recipe", () => {
+    assert.match(mark(backend(), { want: true, author_name: " " }).error, /name/);
+    assert.match(mark(backend(), { want: true, recipe_id: "" }).error, /which recipe/);
+    const b = backend();
+    assert.match(mark(b, { want: true, recipe_id: "nope" }).error, /Recipe not found/);
+    assert.equal(b.sheets["Want to try"].rows.length, 1);
+  });
+});
+
 describe("setTag", () => {
   const tag = (b, fields) => b.post({ action: "setTag", key: KEY, author_name: "Kyle", recipe_id: "r1", tag: "low-effort", ...fields });
 
@@ -536,6 +593,7 @@ describe("setupSheets", () => {
     assert.deepEqual(b.sheets.Notes.rows, [NOTE_HEADER]);
     assert.equal(b.sheets.Notes.frozenRows, 1);
     assert.deepEqual(b.sheets.Favorites.rows, [FAVORITE_HEADER]);
+    assert.deepEqual(b.sheets["Want to try"].rows, [FAVORITE_HEADER]);
     assert.deepEqual(b.sheets.People.rows, [PEOPLE_HEADER]);
     assert.equal(b.sheets.People.frozenRows, 1);
     assert.deepEqual(b.sheets.Tags.rows, [TAG_HEADER]);

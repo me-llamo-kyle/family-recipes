@@ -447,7 +447,7 @@ body.is-loading .site-title .site-logo-thinking {
   font-size: 0.85rem;
 }
 
-/* The ☰ button and the short menu it opens (Favorites, Sign out). */
+/* The ☰ button and the short menu it opens (Favorites, Want to try, Tags, Sign out). */
 .menu {
   position: relative;
 }
@@ -866,8 +866,9 @@ textarea {
   }
 }
 
-/* A small filled star after the titles of your favorites. */
-.favorite-mark {
+/* A small filled star after the titles of your favorites, and a bookmark after the ones you want
+   to try. */
+.list-mark {
   display: inline-block;
   width: 0.8em;
   height: 0.8em;
@@ -875,7 +876,7 @@ textarea {
   vertical-align: -0.02em;
 }
 
-.favorite-mark svg {
+.list-mark svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -887,7 +888,8 @@ textarea {
   margin-top: 0.3rem;
 }
 
-/* The title with the favorite star at the right, level with the title's first line. */
+/* The title with the want-to-try bookmark and the favorite star at the right, level with the
+   title's first line. */
 .title-row {
   display: flex;
   align-items: flex-start;
@@ -895,11 +897,16 @@ textarea {
   gap: 0.6rem;
 }
 
-.star-button {
+.list-buttons {
+  display: flex;
+  flex: none;
+  margin: 0.25rem -0.4rem 0 0;
+}
+
+.list-button {
   flex: none;
   width: 2.4rem;
   height: 2.4rem;
-  margin: 0.25rem -0.4rem 0 0;
   padding: 0.35rem;
   border: none;
   border-radius: 50%;
@@ -908,7 +915,7 @@ textarea {
   cursor: pointer;
 }
 
-.star-button svg {
+.list-button svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -918,15 +925,15 @@ textarea {
   stroke-linejoin: round;
 }
 
-.star-button:hover {
+.list-button:hover {
   color: var(--accent);
 }
 
-.star-button.is-on {
+.list-button.is-on {
   color: var(--accent);
 }
 
-.star-button.is-on svg {
+.list-button.is-on svg {
   fill: currentColor;
 }
 
@@ -1428,7 +1435,7 @@ li.line.is-open .line-text {
   .message,
   .dialog,
   .cooking-row,
-  .star-button,
+  .list-buttons,
   .recipe-tags,
   .recipe-actions,
   .line-hint,

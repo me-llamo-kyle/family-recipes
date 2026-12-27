@@ -101,7 +101,7 @@ describe("login", () => {
 describe("header menu", () => {
   const isOpen = () => !app.$("#site-menu").classList.contains("hidden");
 
-  test("the ☰ button opens and closes a menu with Favorites, Tags and Sign out", async () => {
+  test("the ☰ button opens and closes a menu with Favorites, Want to try, Tags and Sign out", async () => {
     app = await loadApp({ seed: seed() });
     const button = app.$("#btn-menu");
     assert.ok(!isOpen());
@@ -111,7 +111,7 @@ describe("header menu", () => {
     button.click();
     assert.ok(isOpen());
     assert.equal(button.getAttribute("aria-expanded"), "true");
-    assert.deepEqual(app.$$("#site-menu li").map((li) => li.textContent.trim()), ["Favorites", "Tags", "Sign out"]);
+    assert.deepEqual(app.$$("#site-menu li").map((li) => li.textContent.trim()), ["Favorites", "Want to try", "Tags", "Sign out"]);
 
     button.click();
     assert.ok(!isOpen());
@@ -144,6 +144,16 @@ describe("header menu", () => {
     link.click();
     await app.go(link.getAttribute("href"));
     assert.equal(app.visibleView(), "favorites-view");
+    assert.ok(!isOpen());
+  });
+
+  test("choosing Want to try opens your want-to-try list", async () => {
+    app = await loadApp({ seed: seed() });
+    app.$("#btn-menu").click();
+    const link = app.$('#site-menu a[href="#/want-to-try"]');
+    link.click();
+    await app.go(link.getAttribute("href"));
+    assert.equal(app.visibleView(), "want-to-try-view");
     assert.ok(!isOpen());
   });
 
@@ -449,6 +459,109 @@ describe("favorites", () => {
     await app.settle();
     await app.go("#/favorites");
     assert.deepEqual(favoriteTitles(), ["Apple Pie"]);
+  });
+});
+
+describe("want to try", () => {
+  const withWants = (...wantToTry) => ({ ...seed(), wantToTry });
+  const want = (recipe_id, person_name = "Kyle") => ({ recipe_id, person_name, timestamp: "2026-11-05T12:00:00.000Z" });
+  const bookmark = () => app.$("#recipe-article .want-button");
+  const wantTitles = () => app.$$("#want-to-try-list a").map((a) => a.textContent);
+
+  test("the list shows your recipes (any capitalization), grouped by category, but not other people's", async () => {
+    app = await loadApp({ seed: withWants(want("r3", "kyle"), want("r1"), want("r2", "Alex"), want("gone")) });
+    await app.go("#/want-to-try");
+    assert.equal(app.visibleView(), "want-to-try-view");
+    assert.deepEqual(app.$$("#want-to-try-list .category-heading").map((h) => h.textContent), ["dessert", "Dinner"]);
+    assert.deepEqual(wantTitles(), ["Brownies", "Lasagna"]);
+    assert.equal(app.$("#want-to-try-summary").textContent, "2 recipes");
+    assert.equal(app.$$("#want-to-try-list .thumb").length, 2);
+  });
+
+  test("with nothing on it yet, the list says how to add one", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/want-to-try");
+    assert.deepEqual(wantTitles(), []);
+    assert.match(app.$("#want-to-try-summary").textContent, /Nothing here yet. Tap the bookmark/);
+  });
+
+  test("the recipe list marks them with a bookmark, beside any favorite star", async () => {
+    app = await loadApp({ seed: { ...withWants(want("r1"), want("r3"), want("r2", "Alex")), favorites: [want("r1")] } });
+    const marks = (sel) => app.$$(`${sel} li`).map((li) => [li.querySelector("a").textContent, [...li.querySelectorAll(".list-mark")].map((m) => m.className.split(" ")[1])]);
+    assert.deepEqual(marks("#recipe-list").filter(([, m]) => m.length), [["Brownies", ["want-mark"]], ["Lasagna", ["want-mark", "favorite-mark"]]]);
+    assert.match(app.$(".want-mark").getAttribute("aria-label"), /want-to-try/);
+
+    // Each list page shows the other list's mark, but not its own.
+    await app.go("#/want-to-try");
+    assert.equal(app.$$("#want-to-try-list .want-mark").length, 0);
+    assert.equal(app.$$("#want-to-try-list .favorite-mark").length, 1);
+    await app.go("#/favorites");
+    assert.equal(app.$$("#favorites-list .want-mark").length, 1);
+  });
+
+  test("the bookmark sits beside the star and shows whether the recipe is on your list", async () => {
+    app = await loadApp({ seed: withWants(want("r1")) });
+    await app.go("#/recipe/r1");
+    const buttons = app.$$(".title-row .list-button").map((b) => b.getAttribute("aria-label"));
+    assert.deepEqual(buttons, ["Want to try", "Favorite"]);
+    assert.equal(bookmark().getAttribute("aria-pressed"), "true");
+    assert.match(bookmark().title, /Remove/);
+    await app.go("#/recipe/r2");
+    assert.equal(bookmark().getAttribute("aria-pressed"), "false");
+    assert.match(bookmark().title, /Add/);
+  });
+
+  test("tapping the bookmark adds the recipe at once, saves it once, and leaves favorites alone", async () => {
+    app = await loadApp({ seed: seed(), latency: 20 });
+    await app.go("#/recipe/r2");
+    bookmark().focus();
+    bookmark().click();
+    bookmark().click();
+    assert.equal(bookmark().getAttribute("aria-pressed"), "true", "it fills before the save finishes");
+    await app.settle();
+
+    assert.equal(app.callsTo("setWantToTry").length, 1);
+    assert.deepEqual(
+      (({ recipe_id, author_name, want }) => ({ recipe_id, author_name, want }))(app.callsTo("setWantToTry")[0]),
+      { recipe_id: "r2", author_name: "Kyle", want: true }
+    );
+    assert.equal(app.callsTo("setFavorite").length, 0);
+    assert.equal(app.$("#recipe-article .star-button").getAttribute("aria-pressed"), "false");
+    assert.equal(app.document.activeElement, bookmark(), "focus stays on the bookmark");
+    assert.match(app.message(), /Added to the recipes you want to try. See them all/);
+    assert.equal(app.$("#global-msg a").getAttribute("href"), "#/want-to-try");
+
+    await app.go("#/want-to-try");
+    assert.deepEqual(wantTitles(), ["Apple Pie"]);
+  });
+
+  test("tapping a filled bookmark takes the recipe off", async () => {
+    app = await loadApp({ seed: withWants(want("r1")) });
+    await app.go("#/recipe/r1");
+    bookmark().click();
+    await app.settle();
+    assert.equal(bookmark().getAttribute("aria-pressed"), "false");
+    assert.equal(app.callsTo("setWantToTry")[0].want, false);
+    assert.deepEqual(app.backend.db.wantToTry, []);
+    assert.match(app.message(), /Removed from the recipes you want to try/);
+  });
+
+  test("if saving fails, the bookmark goes back and the reason shows", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r2");
+    app.backend.db.recipes = app.backend.db.recipes.filter((r) => r.recipe_id !== "r2");
+    bookmark().click();
+    await app.settle();
+    assert.equal(bookmark().getAttribute("aria-pressed"), "false");
+    assert.match(app.message(), /Recipe not found/);
+    assert.deepEqual([...app.state.wantToTry], []);
+  });
+
+  test("signing out forgets your list", async () => {
+    app = await loadApp({ seed: withWants(want("r1")) });
+    app.$("#btn-menu").click();
+    app.$("#btn-logout").click();
+    assert.deepEqual([...app.state.wantToTry], []);
   });
 });
 

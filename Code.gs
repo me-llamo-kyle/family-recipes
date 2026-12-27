@@ -22,6 +22,8 @@ const NOTE_COLUMNS = ["note_id", "recipe_id", "timestamp", "author_name", "note_
 const NOTE_SECTIONS = ["", "ingredients", "steps"];
 // One row per person per favorite recipe (docs/decisions/0010).
 const FAVORITE_COLUMNS = ["recipe_id", "person_name", "timestamp"];
+// The same, for each person's "Want to try" list (docs/decisions/0014).
+const WANT_TO_TRY_COLUMNS = ["recipe_id", "person_name", "timestamp"];
 // One row per tag per recipe, shared by everyone, with who added it (docs/decisions/0013).
 const TAG_COLUMNS = ["recipe_id", "tag", "added_by", "timestamp"];
 const MAX_TAG_LENGTH = 40;
@@ -40,11 +42,11 @@ const EDITABLE_RECIPE_FIELDS = [
 ];
 
 // Run this from the Apps Script editor (choose setupSheets, then Run) to create the Recipes,
-// Notes, Favorites, People and Tags tabs with their header rows. Run it again after an update adds
+// Notes, Favorites, Want to try, People and Tags tabs with their header rows. Run it again after an update adds
 // columns or tabs: it fills in any blank header cells and leaves everything else alone.
 function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS], ["Favorites", FAVORITE_COLUMNS], ["People", PEOPLE_COLUMNS], ["Tags", TAG_COLUMNS]].forEach(function (pair) {
+  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS], ["Favorites", FAVORITE_COLUMNS], ["Want to try", WANT_TO_TRY_COLUMNS], ["People", PEOPLE_COLUMNS], ["Tags", TAG_COLUMNS]].forEach(function (pair) {
     const sheet = ss.getSheetByName(pair[0]) || ss.insertSheet(pair[0]);
     const header = sheet.getLastRow() ? sheet.getDataRange().getValues()[0] : [];
     pair[1].forEach(function (name, i) {
@@ -216,17 +218,18 @@ function readPeople(ss) {
   return people;
 }
 
-// One person's favorites. Names match ignoring capitalization, as everywhere else.
-function readFavorites(ss, personName) {
-  const sheet = ss.getSheetByName("Favorites");
+// One person's rows from a personal list tab (Favorites or Want to try), which both have the
+// columns recipe_id, person_name, timestamp. Names match ignoring capitalization, as everywhere else.
+function readPersonalList(ss, sheetName, personName) {
+  const sheet = ss.getSheetByName(sheetName);
   if (!sheet || !String(personName || "").trim()) return [];
   const rows = sheet.getDataRange().getValues();
-  const favorites = [];
+  const found = [];
   for (let i = 1; i < rows.length; i++) {
-    const favorite = rowToObject(rows[i], FAVORITE_COLUMNS);
-    if (favorite.recipe_id && sameName(favorite.person_name, personName)) favorites.push(favorite);
+    const row = rowToObject(rows[i], FAVORITE_COLUMNS);
+    if (row.recipe_id && sameName(row.person_name, personName)) found.push(row);
   }
-  return favorites;
+  return found;
 }
 
 // Tags are stored lowercase, with spaces as hyphens ("Date night" -> "date-night"), so the same
@@ -265,14 +268,38 @@ function findTagRows(sheet, recipeId, tag) {
   return found;
 }
 
-// The 1-based sheet rows where this person marked this recipe as a favorite (normally one at most).
-function findFavoriteRows(sheet, recipeId, personName) {
+// The 1-based sheet rows where this person put this recipe on a personal list (normally one at most).
+function findPersonalListRows(sheet, recipeId, personName) {
   const rows = sheet.getDataRange().getValues();
   const found = [];
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]) === String(recipeId) && sameName(rows[i][1], personName)) found.push(i + 1);
   }
   return found;
+}
+
+// Puts a recipe on one person's personal list (`on` true) or takes it off, creating the tab if
+// it isn't there yet. Adding twice keeps one row; taking off removes every row for that person and
+// recipe. Returns an error message, or "" if it worked. Call it while holding the script lock.
+function setOnPersonalList(ss, sheetName, columns, payload, on) {
+  const person_name = String(payload.author_name || "").trim();
+  const recipe_id = String(payload.recipe_id || "");
+  if (!person_name) return "Missing your name. Try signing out and back in.";
+  if (!recipe_id) return "Missing which recipe.";
+
+  const sheet = sheetWithHeader(ss, sheetName, columns);
+  const rows = findPersonalListRows(sheet, recipe_id, person_name);
+  if (on && !rows.length) {
+    if (!findRowById(ss.getSheetByName("Recipes"), recipe_id)) return "Recipe not found. It may have been deleted.";
+    appendTextRow(sheet, [recipe_id, person_name, new Date().toISOString()]);
+  }
+  if (!on) {
+    // Bottom row first, so the row numbers above stay put.
+    rows.reverse().forEach(function (rowNumber) {
+      sheet.deleteRow(rowNumber);
+    });
+  }
+  return "";
 }
 
 // The person's latest note on the same line as `note`, with its 1-based sheet row, or null.
@@ -324,7 +351,8 @@ function doPost(e) {
         ok: true,
         recipes: readRecipes(ss),
         notes: readNotes(ss),
-        favorites: readFavorites(ss, payload.author_name),
+        favorites: readPersonalList(ss, "Favorites", payload.author_name),
+        want_to_try: readPersonalList(ss, "Want to try", payload.author_name),
         tags: readTags(ss),
         people: readPeople(ss)
       });
@@ -378,7 +406,8 @@ function doPost(e) {
 
       // Anyone in the family can delete any recipe, as they can edit one. The row moves to the
       // "Deleted recipes" tab rather than vanishing, so a mistake can be undone by moving it back.
-      // Its notes and favorites stay put, so they come back with it (docs/decisions/0012).
+      // Its notes, favorites, want-to-try rows and tags stay put, so they come back with it
+      // (docs/decisions/0012).
       if (action === "deleteRecipe") {
         const deleted_by = String(payload.author_name || "").trim();
         const recipe_id = String(payload.recipe_id || "");
@@ -478,31 +507,19 @@ function doPost(e) {
       // Stars or unstars a recipe for one person. It says which way, rather than toggling, so a
       // repeated request (a double tap, or two devices) leaves things as the person last saw them.
       if (action === "setFavorite") {
-        const person_name = String(payload.author_name || "").trim();
-        const recipe_id = String(payload.recipe_id || "");
         const favorite = payload.favorite === true;
-        if (!person_name) {
-          return jsonResponse({ ok: false, error: "Missing your name. Try signing out and back in." });
-        }
-        if (!recipe_id) {
-          return jsonResponse({ ok: false, error: "Missing which recipe." });
-        }
+        const error = setOnPersonalList(ss, "Favorites", FAVORITE_COLUMNS, payload, favorite);
+        if (error) return jsonResponse({ ok: false, error: error });
+        return jsonResponse({ ok: true, recipe_id: String(payload.recipe_id || ""), favorite: favorite });
+      }
 
-        const sheet = sheetWithHeader(ss, "Favorites", FAVORITE_COLUMNS);
-        const rows = findFavoriteRows(sheet, recipe_id, person_name);
-        if (favorite && !rows.length) {
-          if (!findRowById(ss.getSheetByName("Recipes"), recipe_id)) {
-            return jsonResponse({ ok: false, error: "Recipe not found. It may have been deleted." });
-          }
-          appendTextRow(sheet, [recipe_id, person_name, new Date().toISOString()]);
-        }
-        if (!favorite) {
-          // Bottom row first, so the row numbers above stay put.
-          rows.reverse().forEach(function (rowNumber) {
-            sheet.deleteRow(rowNumber);
-          });
-        }
-        return jsonResponse({ ok: true, recipe_id: recipe_id, favorite: favorite });
+      // Adds a recipe to one person's "Want to try" list, or takes it off. Works like setFavorite
+      // (docs/decisions/0014).
+      if (action === "setWantToTry") {
+        const want = payload.want === true;
+        const error = setOnPersonalList(ss, "Want to try", WANT_TO_TRY_COLUMNS, payload, want);
+        if (error) return jsonResponse({ ok: false, error: error });
+        return jsonResponse({ ok: true, recipe_id: String(payload.recipe_id || ""), want: want });
       }
 
       // Puts a tag on a recipe, or takes it off, for everyone. Anyone can take off any tag, as anyone

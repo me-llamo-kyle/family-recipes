@@ -46,8 +46,10 @@ const state = {
   people: {},
   recipes: [],
   notes: [],
-  // IDs of the recipes you starred. The backend only sends your own (decision 0010).
+  // IDs of the recipes you starred, and of the ones you want to try. The backend only sends your
+  // own (decisions 0010 and 0014).
   favorites: [],
+  wantToTry: [],
   // Every recipe's tags, shared by everyone: [{ recipe_id, tag }] (decision 0013).
   tags: [],
   // Whether the recipe page shows the tag picker instead of just its tags.
@@ -98,6 +100,10 @@ const el = {
   favoritesSummary: document.getElementById("favorites-summary"),
   favoritesList: document.getElementById("favorites-list"),
 
+  wantToTryView: document.getElementById("want-to-try-view"),
+  wantToTrySummary: document.getElementById("want-to-try-summary"),
+  wantToTryList: document.getElementById("want-to-try-list"),
+
   tagsView: document.getElementById("tags-view"),
   tagFilter: document.getElementById("tag-filter"),
   tagsSummary: document.getElementById("tags-summary"),
@@ -136,7 +142,7 @@ const el = {
   }
 };
 
-const VIEWS = { login: el.loginView, list: el.listView, favorites: el.favoritesView, tags: el.tagsView, recipe: el.recipeView, form: el.formView };
+const VIEWS = { login: el.loginView, list: el.listView, favorites: el.favoritesView, wantToTry: el.wantToTryView, tags: el.tagsView, recipe: el.recipeView, form: el.formView };
 
 // --- Helpers ---
 let loadingCount = 0;
@@ -325,6 +331,7 @@ async function loadAllData() {
   state.recipes = data.recipes || [];
   state.notes = data.notes || [];
   state.favorites = (data.favorites || []).map((f) => String(f.recipe_id));
+  state.wantToTry = (data.want_to_try || []).map((w) => String(w.recipe_id));
   // Tidied the way the backend stores them, in case some were typed into the Sheet by hand.
   const tagKeys = new Set();
   state.tags = [];
@@ -345,7 +352,7 @@ async function loadAllData() {
 }
 
 // --- Routing ---
-// The page address says what to show (#/, #/favorites, #/tags, #/recipe/<id>, #/new, #/edit/<id>),
+// The page address says what to show (#/, #/favorites, #/want-to-try, #/tags, #/recipe/<id>, #/new, #/edit/<id>),
 // so the phone's back button works and a recipe link can be shared. #/tags/<tag>,<tag> shows the
 // recipes with all of those tags.
 function currentRoute() {
@@ -359,6 +366,7 @@ function currentRoute() {
   if (page === "edit" && id) return { view: "form", id };
   if (page === "new") return { view: "form", id: null };
   if (page === "favorites") return { view: "favorites", id: null };
+  if (page === "want-to-try") return { view: "wantToTry", id: null };
   return { view: "list", id: null };
 }
 
@@ -416,9 +424,9 @@ function render() {
     showView("form");
     return;
   }
-  if (route.view === "favorites") {
-    showView("favorites");
-    renderFavorites();
+  if (route.view === "favorites" || route.view === "wantToTry") {
+    showView(route.view);
+    renderPersonalList(route.view);
     return;
   }
   if (route.view === "tags") {
@@ -464,7 +472,7 @@ function renderList() {
     el.listSummary.textContent = total === 1 ? "1 recipe" : `${total} recipes`;
   }
 
-  el.recipeList.innerHTML = recipesByCategoryHtml(matches, { markFavorites: true });
+  el.recipeList.innerHTML = recipesByCategoryHtml(matches, { marks: PERSONAL_LIST_NAMES });
 }
 
 // A small square of the recipe's photo, cropped to fit, beside its title in the lists. Recipes
@@ -492,11 +500,12 @@ function dropBrokenThumbnail(e) {
 // Load errors don't bubble, so these listen while the event travels down instead.
 el.recipeList.addEventListener("error", dropBrokenThumbnail, true);
 el.favoritesList.addEventListener("error", dropBrokenThumbnail, true);
+el.wantToTryList.addEventListener("error", dropBrokenThumbnail, true);
 el.tagsList.addEventListener("error", dropBrokenThumbnail, true);
 
-// One row of a recipe list: a thumbnail, the title, how many comments and notes it has, and with
-// `markFavorites`, a small star if it's one of yours.
-function recipeItemHtml(r, { markFavorites = false } = {}) {
+// One row of a recipe list: a thumbnail, the title, how many comments and notes it has, and a
+// small mark for each of your lists named in `marks` that it's on ("favorites", "wantToTry").
+function recipeItemHtml(r, { marks = [] } = {}) {
   const notes = state.notes.filter((n) => String(n.recipe_id) === String(r.recipe_id));
   const comments = notes.filter((n) => !n.section).length;
   const lineNotes = notes.length - comments;
@@ -505,7 +514,9 @@ function recipeItemHtml(r, { markFavorites = false } = {}) {
     lineNotes ? `${lineNotes} ${lineNotes === 1 ? "note" : "notes"}` : ""
   ].filter(Boolean);
   const countText = counts.map((c) => ` <span class="quiet">· ${c}</span>`).join("");
-  const mark = markFavorites && isFavorite(r.recipe_id) ? ` ${favoriteMarkHtml()}` : "";
+  const mark = PERSONAL_LIST_NAMES.filter((list) => marks.includes(list) && isOnPersonalList(list, r.recipe_id))
+    .map((list) => ` ${personalListMarkHtml(list)}`)
+    .join("");
   return `<li>${thumbnailHtml(r)}<span class="recipe-line"><a href="${recipeHref(r.recipe_id)}" class="recipe-link">${escapeHtml(r.title)}</a>${mark}${countText}</span></li>`;
 }
 
@@ -536,66 +547,113 @@ function recipesByCategoryHtml(recipes, options = {}) {
     .join("");
 }
 
-// --- Favorites ---
-// Each person stars recipes for themselves; the star is on the recipe page, and the list is in
-// the header menu (decision 0010).
+// --- Your lists: Favorites and Want to try ---
+// Each person stars the recipes they love and bookmarks the ones they want to try, just for
+// themselves. Both buttons are beside the recipe's title, and each list has a page in the header
+// menu (decisions 0010 and 0014).
 const STAR_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M12 2.8l2.8 5.9 6.5.8-4.8 4.5 1.2 6.4L12 17.3l-5.7 3.1 1.2-6.4-4.8-4.5 6.5-.8z" /></svg>`;
+// A bookmark ribbon, the usual sign for “saved for later”.
+const BOOKMARK_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M6.5 3.5h11v17.2l-5.5-4.4-5.5 4.4z" /></svg>`;
 
-function isFavorite(id) {
-  return state.favorites.includes(String(id));
+// What differs between the lists. `action` and `flag` are the backend request and its true/false
+// field. The order here is the order of the buttons beside the title and the marks in the lists.
+const PERSONAL_LISTS = {
+  wantToTry: {
+    action: "setWantToTry",
+    flag: "want",
+    icon: BOOKMARK_SVG,
+    buttonClass: "want-button",
+    markClass: "want-mark",
+    label: "Want to try",
+    markLabel: "(on your want-to-try list)",
+    addTitle: "Add to the recipes you want to try",
+    removeTitle: "Remove from the recipes you want to try",
+    added: "Added to the recipes you want to try.",
+    removed: "Removed from the recipes you want to try.",
+    href: "#/want-to-try",
+    summary: el.wantToTrySummary,
+    items: el.wantToTryList,
+    empty: "Nothing here yet. Tap the bookmark beside a recipe’s title to save it for later."
+  },
+  favorites: {
+    action: "setFavorite",
+    flag: "favorite",
+    icon: STAR_SVG,
+    buttonClass: "star-button",
+    markClass: "favorite-mark",
+    label: "Favorite",
+    markLabel: "(one of your favorites)",
+    addTitle: "Add to your favorites",
+    removeTitle: "Remove from your favorites",
+    added: "Added to your favorites.",
+    removed: "Removed from your favorites.",
+    href: "#/favorites",
+    summary: el.favoritesSummary,
+    items: el.favoritesList,
+    empty: "Nothing here yet. Tap the star beside a recipe’s title to add it."
+  }
+};
+const PERSONAL_LIST_NAMES = Object.keys(PERSONAL_LISTS);
+
+function isOnPersonalList(list, id) {
+  return state[list].includes(String(id));
 }
 
-// The small filled star after a favorite's title in the recipe list.
-function favoriteMarkHtml() {
-  return `<span class="favorite-mark" role="img" aria-label="(one of your favorites)">${STAR_SVG}</span>`;
+// The small filled star or bookmark after a title in the recipe list.
+function personalListMarkHtml(list) {
+  const { markClass, markLabel, icon } = PERSONAL_LISTS[list];
+  return `<span class="list-mark ${markClass}" role="img" aria-label="${markLabel}">${icon}</span>`;
 }
 
-const starTitle = (on) => (on ? "Remove from your favorites" : "Add to your favorites");
-
-function starButtonHtml(recipe) {
-  const on = isFavorite(recipe.recipe_id);
-  return `<button type="button" class="star-button${on ? " is-on" : ""}" data-action="toggle-favorite" aria-pressed="${on}" aria-label="Favorite" title="${starTitle(on)}">${STAR_SVG}</button>`;
+function personalListButtonHtml(list, recipe) {
+  const { buttonClass, label, addTitle, removeTitle, icon } = PERSONAL_LISTS[list];
+  const on = isOnPersonalList(list, recipe.recipe_id);
+  return `<button type="button" class="list-button ${buttonClass}${on ? " is-on" : ""}" data-action="toggle-list" data-list="${list}" aria-pressed="${on}" aria-label="${label}" title="${on ? removeTitle : addTitle}">${icon}</button>`;
 }
 
-// Laid out like the recipe list, without the stars (they're all favorites).
-function renderFavorites() {
-  const recipes = state.recipes.filter((r) => isFavorite(r.recipe_id));
-  el.favoritesSummary.textContent = recipes.length
+// The Favorites and Want to try pages, laid out like the recipe list. Each shows the other list's
+// marks but not its own (every recipe there has it).
+function renderPersonalList(list) {
+  const { summary, items, empty } = PERSONAL_LISTS[list];
+  const recipes = state.recipes.filter((r) => isOnPersonalList(list, r.recipe_id));
+  summary.textContent = recipes.length
     ? recipes.length === 1 ? "1 recipe" : `${recipes.length} recipes`
-    : "Nothing here yet. Tap the star beside a recipe’s title to add it.";
-  el.favoritesList.innerHTML = recipesByCategoryHtml(recipes);
+    : empty;
+  items.innerHTML = recipesByCategoryHtml(recipes, { marks: PERSONAL_LIST_NAMES.filter((l) => l !== list) });
 }
 
-// Marks a recipe as a favorite or not, and shows it on whatever page is open. On the recipe's own
-// page only the star changes, so the page doesn't redraw and keyboard focus stays on the star.
-function setFavorite(id, on) {
-  state.favorites = state.favorites.filter((f) => f !== id).concat(on ? [id] : []);
+// Puts a recipe on one of your lists or takes it off, and shows it on whatever page is open. On the
+// recipe's own page only the button changes, so the page doesn't redraw and keyboard focus stays on it.
+function setOnPersonalList(list, id, on) {
+  const { buttonClass, addTitle, removeTitle } = PERSONAL_LISTS[list];
+  state[list] = state[list].filter((f) => f !== id).concat(on ? [id] : []);
   const route = currentRoute();
-  const star = el.recipeArticle.querySelector(".star-button");
-  if (route.view === "recipe" && String(route.id) === id && star) {
-    star.classList.toggle("is-on", on);
-    star.setAttribute("aria-pressed", String(on));
-    star.title = starTitle(on);
-  } else if (route.view === "list" || route.view === "favorites") {
+  const button = el.recipeArticle.querySelector(`.${buttonClass}`);
+  if (route.view === "recipe" && String(route.id) === id && button) {
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-pressed", String(on));
+    button.title = on ? removeTitle : addTitle;
+  } else if (["list", "favorites", "wantToTry", "tags"].includes(route.view)) {
     render();
   }
 }
 
-// The star changes as soon as it's tapped; if saving fails, it changes back and says why.
+// The button changes as soon as it's tapped; if saving fails, it changes back and says why.
 // Taps while a save is still going are ignored.
-function toggleFavorite() {
+function togglePersonalList(list) {
   const recipe = findRecipe(currentRoute().id);
-  if (!recipe) return;
+  if (!recipe || !PERSONAL_LISTS[list]) return;
+  const { action, flag, added, removed, href } = PERSONAL_LISTS[list];
   const id = String(recipe.recipe_id);
-  runOnce(`setFavorite:${id}`, null, async () => {
-    const favorite = !isFavorite(id);
-    setFavorite(id, favorite);
+  runOnce(`${action}:${id}`, null, async () => {
+    const on = !isOnPersonalList(list, id);
+    setOnPersonalList(list, id, on);
     try {
-      await apiRequest("setFavorite", { recipe_id: id, author_name: state.userName, favorite });
-      if (favorite) showMessage("Added to your favorites.", false, { href: "#/favorites", label: "See them all" });
-      else showMessage("Removed from your favorites.");
+      await apiRequest(action, { recipe_id: id, author_name: state.userName, [flag]: on });
+      if (on) showMessage(added, false, { href, label: "See them all" });
+      else showMessage(removed);
     } catch (err) {
-      setFavorite(id, !favorite);
+      setOnPersonalList(list, id, !on);
       showMessage(err.message, true);
     }
   });
@@ -771,7 +829,7 @@ function renderTags() {
     el.tagsList.innerHTML = names
       .map((t) => {
         const recipes = state.recipes.filter((r) => hasTag(r.recipe_id, t)).sort(byTitle);
-        const items = recipes.map((r) => recipeItemHtml(r, { markFavorites: true })).join("");
+        const items = recipes.map((r) => recipeItemHtml(r, { marks: PERSONAL_LIST_NAMES })).join("");
         return `<h2 class="category-heading">${escapeHtml(t)}</h2><ul class="recipe-list">${items}</ul>`;
       })
       .join("");
@@ -782,7 +840,7 @@ function renderTags() {
   el.tagsSummary.textContent = recipes.length
     ? `${recipes.length === 1 ? "1 recipe" : `${recipes.length} recipes`} tagged ${which}.`
     : `No recipes are tagged ${which}.`;
-  el.tagsList.innerHTML = recipesByCategoryHtml(recipes, { markFavorites: true });
+  el.tagsList.innerHTML = recipesByCategoryHtml(recipes, { marks: PERSONAL_LIST_NAMES });
 }
 
 // Tapping a chip picks it or unpicks it. The address changes too, so Back undoes it, but the page
@@ -1041,7 +1099,7 @@ function renderRecipe(recipe) {
       ${hasText(recipe.category) ? `<p class="eyebrow">${escapeHtml(recipe.category.trim())}</p>` : ""}
       <div class="title-row">
         <h1>${escapeHtml(recipe.title)}</h1>
-        ${starButtonHtml(recipe)}
+        <span class="list-buttons">${PERSONAL_LIST_NAMES.map((list) => personalListButtonHtml(list, recipe)).join("")}</span>
       </div>
       ${meta.length ? `<p class="recipe-meta">${meta.join(" · ")}</p>` : ""}
       ${recipeTagsHtml(recipe)}
@@ -1298,8 +1356,8 @@ function saveMarginNote(form) {
 
 el.recipeArticle.addEventListener("click", (e) => {
   const button = e.target.closest("[data-action]");
-  if (button?.dataset.action === "toggle-favorite") {
-    toggleFavorite();
+  if (button?.dataset.action === "toggle-list") {
+    togglePersonalList(button.dataset.list);
     return;
   }
   if (button?.dataset.action === "toggle-tag") {
@@ -1552,6 +1610,7 @@ el.btnConfirmDelete.addEventListener("click", () => {
       state.recipes = state.recipes.filter((r) => String(r.recipe_id) !== id);
       state.notes = state.notes.filter((n) => String(n.recipe_id) !== id);
       state.favorites = state.favorites.filter((f) => f !== id);
+      state.wantToTry = state.wantToTry.filter((w) => w !== id);
       state.tags = state.tags.filter((t) => t.recipe_id !== id);
       state.flash = { text: `Deleted “${recipe.title}”.` };
       location.hash = "#/";
@@ -1563,7 +1622,7 @@ el.btnConfirmDelete.addEventListener("click", () => {
 });
 
 // --- Header menu ---
-// The ☰ button opens a short list: Favorites, Tags and Sign out. Choosing something, clicking anywhere
+// The ☰ button opens a short list: Favorites, Want to try, Tags and Sign out. Choosing something, clicking anywhere
 // else or pressing Escape closes it.
 function menuIsOpen() {
   return !el.menu.classList.contains("hidden");
@@ -1759,6 +1818,7 @@ document.getElementById("btn-logout").addEventListener("click", () => {
   state.recipes = [];
   state.notes = [];
   state.favorites = [];
+  state.wantToTry = [];
   state.tags = [];
   typedTags.clear();
   state.people = {};

@@ -17,7 +17,7 @@ needs a GitHub account.
 2. Open *Extensions → Apps Script*. Delete the starter code, paste in all of [[file:Code.gs][~Code.gs~]],
    and save.
 3. In the function picker at the top, choose *setupSheets* and press *Run*. Approve the
-   permission prompt. This creates the ~Recipes~, ~Notes~, ~Favorites~, ~People~ and ~Tags~ tabs with their header rows.
+   permission prompt. This creates the ~Recipes~, ~Notes~, ~Favorites~, ~Want to try~, ~People~ and ~Tags~ tabs with their header rows.
 4. Open *Project Settings → Script Properties* and add ~ACCESS_KEY~ with the family password as
    the value.
 5. Choose *Deploy → New deployment*, pick type *Web app*, and set /Execute as/: *Me* and
@@ -111,6 +111,7 @@ Values are stored as plain text.
 | Recipes | ~recipe_id~, ~title~, ~category~, ~servings~, ~time~, ~ingredients~, ~steps~, ~description~, ~source_url~, ~image_url~, ~added_by~, ~timestamp~ |
 | Notes   | ~note_id~, ~recipe_id~, ~timestamp~, ~author_name~, ~note_text~, ~section~, ~line_index~, ~line_text~ |
 | Favorites | ~recipe_id~, ~person_name~, ~timestamp~ |
+| Want to try | ~recipe_id~, ~person_name~, ~timestamp~ |
 | People | ~person_name~, ~handwriting~, ~pen~, ~timestamp~ |
 | Tags | ~recipe_id~, ~tag~, ~added_by~, ~timestamp~ |
 | Deleted recipes | ~deleted_at~, ~deleted_by~, then the Recipes columns |
@@ -125,7 +126,9 @@ position (counting from 0, headings not counted) and ~line_text~ is what the lin
 writing on the same line again replaces it ([[file:docs/decisions/0009-one-note-per-person-per-line.org][decision 0009]]).
 
 The Favorites tab has one row per person per starred recipe. Unstarring deletes the row. See
-[[file:docs/decisions/0010-favorites-per-person-in-the-sheet.org][decision 0010]].
+[[file:docs/decisions/0010-favorites-per-person-in-the-sheet.org][decision 0010]]. The Want to try tab
+works the same way, for the recipes each person has bookmarked to try. See
+[[file:docs/decisions/0014-want-to-try-list-per-person.org][decision 0014]].
 
 The People tab has one row per person: the handwriting (~caveat~, ~kalam~, ~patrick~, ~apple~ or
 ~nanum~) and pen (~blue~, ~black~, ~sepia~, ~red~, ~green~ or ~purple~) their notes are written in.
@@ -137,8 +140,8 @@ stored lowercase with hyphens for spaces (~date-night~); taking a tag off delete
 [[file:docs/decisions/0013-shared-tags-on-recipes.org][decision 0013]].
 
 The Deleted recipes tab holds recipes deleted from the site (the edit page's *Delete recipe*),
-with who deleted each one and when. Their notes, favorites and tags stay in their tabs. To bring one
-back, copy its cells from ~recipe_id~ onward into a row of Recipes; its notes, favorites and tags
+with who deleted each one and when. Their notes, favorites, want-to-try rows and tags stay in their
+tabs. To bring one back, copy its cells from ~recipe_id~ onward into a row of Recipes; they all
 come back with it. The tab appears the first time something is deleted. See
 [[file:docs/decisions/0012-deleting-recipes-from-the-site.org][decision 0012]].
 

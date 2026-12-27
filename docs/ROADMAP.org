@@ -18,8 +18,6 @@ Unsorted, not agreed yet:
   +one row per person per recipe.+
   - Kyle :: Probably not that useful - in a family setting probably everything would just get rated
     five stars
-- *A "Want to try" list.* A second personal list like Favorites, for recipes you haven't made yet.
-  Left out of tags on purpose, since tags are shared (decision 0013).
 - *Bookmarklet import* for sites that block Google's servers (see decision 0002), if that turns
   out to be common.
 - Show who last edited a recipe and when.
@@ -65,6 +63,7 @@ and anything self-hosted (a server to run and update).
 
 ** Done
 
+- *2026-12-26:* a “Want to try” list: a bookmark just left of the star beside each recipe’s title saves it to your own list of recipes to try, kept in a new Want to try tab in the Sheet so it follows you across devices. Your want-to-try recipes get a small bookmark in the recipe list, and the list opens from *Want to try* in the ☰ menu, between Favorites and Tags. It’s separate from favorites: starring a recipe doesn’t take it off (decision 0014).
 - *2026-12-26:* tags, shared by everyone: they show under a recipe's title, and *Add tags* opens a picker with four suggestions (~low-effort~, ~fancy~, ~weeknight~, ~make-ahead~), every tag in the book, and a box to make up a new one. Anyone can add or remove any tag. *Tags* in the ☰ menu lists every tag with its recipes; tap one or more to see the recipes with all of them. Searching the recipe list finds tags too. Kept in a new Tags tab in the Sheet (decision 0013).
 - *2026-12-23:* printing a recipe: a *Print* button at the right of the *Edit recipe* row (Ctrl+P works too) prints just the recipe, in 11pt type, with the photo small at the top right. Line notes print under their lines in their writers' handwriting; comments print only if there are any. The header, buttons, Cooking mode and forms are left out, and a line stays on the same page as its note.
 - *2026-12-19:* photo thumbnails: each recipe in the recipe list and favorites has a small square of its photo beside the title (tap it to open the recipe). Recipes without a photo, or whose photo won't load, show the title's first letter instead, so the titles line up. Photos load as they scroll into view.
