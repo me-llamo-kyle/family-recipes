@@ -299,7 +299,7 @@ async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", late
     },
 
     visibleView() {
-      return ["login-view", "list-view", "favorites-view", "want-to-try-view", "tags-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
+      return ["login-view", "list-view", "favorites-view", "want-to-try-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
     },
 
     message: () => (app.$("#global-msg").classList.contains("hidden") ? "" : app.$("#global-msg").textContent),

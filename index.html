@@ -42,7 +42,6 @@
             <ul id="site-menu" class="menu-list hidden">
               <li><a href="#/favorites">Favorites</a></li>
               <li><a href="#/want-to-try">Want to try</a></li>
-              <li><a href="#/tags">Tags</a></li>
               <li><button type="button" id="btn-logout">Sign out</button></li>
             </ul>
           </div>
@@ -74,34 +73,41 @@
     <section id="list-view" class="hidden">
       <div class="list-toolbar">
         <label for="search" class="visually-hidden">Search recipes</label>
-        <input type="search" id="search" placeholder="Search recipes or ingredients" autocomplete="off" />
+        <input type="search" id="search" class="list-search" placeholder="Search recipes, ingredients or tags" autocomplete="off" />
         <button type="button" id="btn-refresh" class="link-button">Refresh</button>
         <a href="#/new" class="button primary">Add a recipe</a>
       </div>
-      <p id="list-summary" class="quiet"></p>
+      <div id="tag-filter" class="tag-chips tag-filter" role="group" aria-label="Show only recipes tagged"></div>
+      <p id="list-summary" class="quiet list-summary" aria-live="polite"></p>
       <div id="recipe-list"></div>
     </section>
 
     <!-- VIEW 2b: YOUR FAVORITES (opened from the header menu) -->
     <section id="favorites-view" class="hidden">
       <h1>Your favorites</h1>
-      <p id="favorites-summary" class="quiet"></p>
+      <div id="favorites-filters">
+        <div class="list-toolbar">
+          <label for="favorites-search" class="visually-hidden">Search your favorites</label>
+          <input type="search" id="favorites-search" class="list-search" placeholder="Search your favorites" autocomplete="off" />
+        </div>
+        <div id="favorites-tag-filter" class="tag-chips tag-filter" role="group" aria-label="Show only favorites tagged"></div>
+      </div>
+      <p id="favorites-summary" class="quiet list-summary" aria-live="polite"></p>
       <div id="favorites-list"></div>
     </section>
 
     <!-- VIEW 2c: RECIPES YOU WANT TO TRY (opened from the header menu) -->
     <section id="want-to-try-view" class="hidden">
       <h1>Want to try</h1>
-      <p id="want-to-try-summary" class="quiet"></p>
+      <div id="want-to-try-filters">
+        <div class="list-toolbar">
+          <label for="want-to-try-search" class="visually-hidden">Search the recipes you want to try</label>
+          <input type="search" id="want-to-try-search" class="list-search" placeholder="Search recipes to try" autocomplete="off" />
+        </div>
+        <div id="want-to-try-tag-filter" class="tag-chips tag-filter" role="group" aria-label="Show only recipes to try tagged"></div>
+      </div>
+      <p id="want-to-try-summary" class="quiet list-summary" aria-live="polite"></p>
       <div id="want-to-try-list"></div>
-    </section>
-
-    <!-- VIEW 2d: TAGS (opened from the header menu): pick tags to see their recipes -->
-    <section id="tags-view" class="hidden">
-      <h1>Tags</h1>
-      <div id="tag-filter" class="tag-chips" role="group" aria-label="Show recipes tagged"></div>
-      <p id="tags-summary" class="quiet" aria-live="polite"></p>
-      <div id="tags-list"></div>
     </section>
 
     <!-- VIEW 3: ONE RECIPE -->

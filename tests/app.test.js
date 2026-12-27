@@ -101,7 +101,7 @@ describe("login", () => {
 describe("header menu", () => {
   const isOpen = () => !app.$("#site-menu").classList.contains("hidden");
 
-  test("the ☰ button opens and closes a menu with Favorites, Want to try, Tags and Sign out", async () => {
+  test("the ☰ button opens and closes a menu with Favorites, Want to try and Sign out", async () => {
     app = await loadApp({ seed: seed() });
     const button = app.$("#btn-menu");
     assert.ok(!isOpen());
@@ -111,7 +111,7 @@ describe("header menu", () => {
     button.click();
     assert.ok(isOpen());
     assert.equal(button.getAttribute("aria-expanded"), "true");
-    assert.deepEqual(app.$$("#site-menu li").map((li) => li.textContent.trim()), ["Favorites", "Want to try", "Tags", "Sign out"]);
+    assert.deepEqual(app.$$("#site-menu li").map((li) => li.textContent.trim()), ["Favorites", "Want to try", "Sign out"]);
 
     button.click();
     assert.ok(!isOpen());
@@ -572,15 +572,16 @@ describe("tags", () => {
   const chip = (tag) => app.$$("#recipe-article .tag-chips .tag").find((c) => c.dataset.tag === tag);
   const chipNames = () => app.$$("#recipe-article .tag-chips .tag").map((c) => c.dataset.tag);
   const shownTags = () => app.$$("#recipe-article .recipe-tags a.tag").map((a) => a.textContent);
-  const filterChip = (tag) => app.$$("#tag-filter .tag").find((c) => c.dataset.tag === tag);
-  const listedTitles = () => app.$$("#tags-list a").map((a) => a.textContent);
+  const filterChip = (tag, filter = "#tag-filter") => app.$$(`${filter} .tag`).find((c) => c.dataset.tag === tag);
+  const filterChips = (filter = "#tag-filter") => app.$$(`${filter} .tag`).map((c) => c.textContent);
+  const listedTitles = (list = "#recipe-list") => app.$$(`${list} a`).map((a) => a.textContent);
   const openPicker = () => app.$("#recipe-article [data-action=\"edit-tags\"]").click();
 
-  test("the recipe page shows everyone's tags on it, linking to the Tags page", async () => {
+  test("the recipe page shows everyone's tags on it, linking to the recipe list", async () => {
     app = await loadApp({ seed: withTags(tg("r1", "fancy", "Kyle"), tg("r1", "low-effort"), tg("r1", "spicy", "Alex"), tg("r1", "Spicy"), tg("r2", "weeknight")) });
     await app.go("#/recipe/r1");
     assert.deepEqual(shownTags(), ["low-effort", "fancy", "spicy"], "in the picker's order, once each");
-    assert.equal(app.$("#recipe-article a.tag").getAttribute("href"), "#/tags/low-effort");
+    assert.equal(app.$("#recipe-article a.tag").getAttribute("href"), "#/?tags=low-effort");
     assert.equal(app.$("#recipe-article .edit-tags").textContent, "Edit tags");
     await app.go("#/recipe/r3");
     assert.deepEqual(shownTags(), []);
@@ -699,69 +700,89 @@ describe("tags", () => {
     app = await loadApp({ seed: withTags(tg("r1", "<img src=x onerror=alert(1)>")) });
     await app.go("#/recipe/r1");
     openPicker();
-    await app.go("#/tags");
-    assert.equal(app.$$("#recipe-article img:not(.recipe-photo), #tag-filter img, #tags-list h2 img").length, 0);
-    assert.match(app.$("#tags-list h2").textContent, /<img/);
+    await app.go("#/");
+    assert.equal(app.$$("#recipe-article img:not(.recipe-photo), #tag-filter img").length, 0);
+    assert.match(app.$("#tag-filter .tag").textContent, /<img/);
   });
 
-  test("Tags in the menu opens every tag, each with its recipes and how many", async () => {
+  test("the recipe list shows every tag under the search box, with how many recipes have it", async () => {
     app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r3", "fancy"), tg("r2", "weeknight"), tg("r2", "fancy", "Alex"), tg("gone", "fancy")) });
-    app.$("#btn-menu").click();
-    await app.go(app.$('#site-menu a[href="#/tags"]').getAttribute("href"));
-    assert.equal(app.visibleView(), "tags-view");
-    assert.deepEqual(app.$$("#tag-filter .tag").map((c) => c.textContent), ["fancy 3", "weeknight 1"], "deleted recipes aren't counted");
+    assert.deepEqual(filterChips(), ["fancy 3", "weeknight 1"], "deleted recipes aren't counted");
     assert.ok(app.$$("#tag-filter .tag").every((c) => c.getAttribute("aria-pressed") === "false"));
-    assert.deepEqual(app.$$("#tags-list h2").map((h) => h.textContent), ["fancy", "weeknight"]);
-    assert.deepEqual(listedTitles(), ["Apple Pie", "Brownies", "Lasagna", "Apple Pie"]);
-    assert.match(app.$("#tags-summary").textContent, /Tap a tag/);
+    assert.deepEqual(listedTitles(), ["Apple Pie", "Brownies", "Lasagna", "Mystery Stew"]);
+    assert.equal(app.$("#list-summary").textContent, "4 recipes");
   });
 
-  test("with no tags yet, the Tags page says how to add one", async () => {
+  test("there's no Tags page any more, and with no tags there's no row of them", async () => {
     app = await loadApp({ seed: seed() });
-    await app.go("#/tags");
+    assert.equal(app.$("#tags-view"), null);
+    assert.equal(app.$('#site-menu a[href="#/tags"]'), null);
     assert.equal(app.$$("#tag-filter .tag").length, 0);
-    assert.match(app.$("#tags-summary").textContent, /No tags yet. Open a recipe and tap Add tags/);
   });
 
   test("picking tags shows the recipes with all of them, grouped by category; Back undoes it", async () => {
     app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r3", "fancy"), tg("r3", "low-effort"), tg("r2", "low-effort")) });
-    await app.go("#/tags");
     filterChip("fancy").click();
-    assert.equal(app.window.location.hash, "#/tags/fancy");
+    assert.equal(app.window.location.hash, "#/?tags=fancy");
     assert.equal(app.document.activeElement, filterChip("fancy"));
     assert.equal(filterChip("fancy").getAttribute("aria-pressed"), "true");
-    assert.deepEqual(app.$$("#tags-list .category-heading").map((h) => h.textContent), ["dessert", "Dinner"]);
+    assert.deepEqual(app.$$("#recipe-list .category-heading").map((h) => h.textContent), ["dessert", "Dinner"]);
     assert.deepEqual(listedTitles(), ["Brownies", "Lasagna"]);
-    assert.equal(app.$("#tags-summary").textContent, "2 recipes tagged “fancy”.");
+    assert.equal(app.$("#list-summary").textContent, "2 of 4 recipes are tagged “fancy”.");
 
     filterChip("low-effort").click();
-    assert.equal(app.window.location.hash, "#/tags/fancy,low-effort");
+    assert.equal(app.window.location.hash, "#/?tags=fancy,low-effort");
     assert.deepEqual(listedTitles(), ["Brownies"]);
-    assert.equal(app.$("#tags-summary").textContent, "1 recipe tagged “fancy” and “low-effort”.");
+    assert.equal(app.$("#list-summary").textContent, "1 of 4 recipes are tagged “fancy” and “low-effort”.");
+    assert.deepEqual(filterChips(), ["fancy 2", "low-effort 2"], "counts are of the whole list");
 
     filterChip("fancy").click();
+    assert.equal(app.window.location.hash, "#/?tags=low-effort");
     assert.deepEqual(listedTitles(), ["Apple Pie", "Brownies"]);
 
     app.window.history.back();
     await app.settle();
-    assert.equal(app.window.location.hash, "#/tags/fancy,low-effort");
+    assert.equal(app.window.location.hash, "#/?tags=fancy,low-effort");
     assert.deepEqual(listedTitles(), ["Brownies"]);
   });
 
-  test("a tag on the recipe page opens the Tags page with it picked", async () => {
+  test("tags and the search box narrow the list down together", async () => {
+    app = await loadApp({ seed: withTags(tg("r2", "fancy"), tg("r3", "fancy"), tg("r1", "fancy")) });
+    filterChip("fancy").click();
+    app.type(app.$("#search"), "bake");
+    assert.deepEqual(listedTitles(), []);
+    app.type(app.$("#search"), "cocoa");
+    assert.deepEqual(listedTitles(), ["Brownies"]);
+    assert.equal(app.$("#list-summary").textContent, "1 of 4 recipes tagged “fancy” match “cocoa”.");
+    assert.equal(filterChip("fancy").getAttribute("aria-pressed"), "true", "typing keeps the tag picked");
+  });
+
+  test("a tag on the recipe page opens the recipe list with it picked", async () => {
     app = await loadApp({ seed: withTags(tg("r1", "make-ahead"), tg("r2", "make-ahead")) });
     await app.go("#/recipe/r1");
     await app.go(app.$("#recipe-article a.tag").getAttribute("href"));
-    assert.equal(app.visibleView(), "tags-view");
+    assert.equal(app.visibleView(), "list-view");
     assert.equal(filterChip("make-ahead").getAttribute("aria-pressed"), "true");
     assert.deepEqual(listedTitles(), ["Apple Pie", "Lasagna"]);
   });
 
-  test("a link to a tag you don't have says so", async () => {
+  test("an old Tags page link opens the recipe list with its tags picked", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r1", "date-night")) });
+    await app.go("#/tags/Date%20Night,fancy");
+    assert.equal(app.visibleView(), "list-view");
+    assert.equal(app.window.location.hash, "#/?tags=date-night,fancy");
+    assert.deepEqual(listedTitles(), ["Lasagna"]);
+  });
+
+  test("a link to a tag no recipe has says so, and the tag can be unpicked", async () => {
     app = await loadApp({ seed: withTags(tg("r1", "fancy")) });
-    await app.go("#/tags/Date%20Night");
+    await app.go("#/?tags=Date%20Night");
     assert.equal(filterChip("date-night").getAttribute("aria-pressed"), "true");
-    assert.equal(app.$("#tags-summary").textContent, "No recipes are tagged “date-night”.");
+    assert.equal(filterChip("date-night").textContent, "date-night 0");
+    assert.equal(app.$("#list-summary").textContent, "0 of 4 recipes are tagged “date-night”.");
+    filterChip("date-night").click();
+    assert.deepEqual(filterChips(), ["fancy 1"]);
+    assert.equal(listedTitles().length, 4);
   });
 
   test("searching the recipe list finds tags too", async () => {
@@ -770,14 +791,51 @@ describe("tags", () => {
     assert.deepEqual(app.$$("#recipe-list a").map((a) => a.textContent), ["Apple Pie", "Mystery Stew"]);
   });
 
-  test("deleting a recipe drops its tags from the Tags page", async () => {
+  test("favorites and want to try have their own search box and tags, from their recipes only", async () => {
+    app = await loadApp({
+      seed: {
+        ...withTags(tg("r1", "fancy"), tg("r3", "fancy"), tg("r3", "low-effort"), tg("r2", "weeknight")),
+        favorites: [{ recipe_id: "r1", person_name: "Kyle" }, { recipe_id: "r3", person_name: "Kyle" }],
+        wantToTry: [{ recipe_id: "r2", person_name: "Kyle" }, { recipe_id: "r3", person_name: "Kyle" }]
+      }
+    });
+    await app.go("#/favorites");
+    assert.deepEqual(filterChips("#favorites-tag-filter"), ["fancy 2", "low-effort 1"]);
+    filterChip("low-effort", "#favorites-tag-filter").click();
+    assert.equal(app.window.location.hash, "#/favorites?tags=low-effort");
+    assert.equal(app.document.activeElement, filterChip("low-effort", "#favorites-tag-filter"));
+    assert.deepEqual(listedTitles("#favorites-list"), ["Brownies"]);
+    assert.equal(app.$("#favorites-summary").textContent, "1 of 2 recipes are tagged “low-effort”.");
+
+    await app.go("#/want-to-try");
+    assert.deepEqual(filterChips("#want-to-try-tag-filter"), ["fancy 1", "low-effort 1", "weeknight 1"]);
+    app.type(app.$("#want-to-try-search"), "apple");
+    assert.deepEqual(listedTitles("#want-to-try-list"), ["Apple Pie"]);
+    assert.equal(app.$("#want-to-try-summary").textContent, "1 of 2 recipes match “apple”.");
+
+    await app.go("#/");
+    assert.equal(app.$("#search").value, "", "each page keeps its own search");
+    assert.equal(listedTitles().length, 4);
+    await app.go("#/want-to-try");
+    assert.equal(app.$("#want-to-try-search").value, "apple");
+    assert.deepEqual(listedTitles("#want-to-try-list"), ["Apple Pie"]);
+  });
+
+  test("an empty favorites list hides its search box and tags", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy")) });
+    await app.go("#/favorites");
+    assert.ok(app.$("#favorites-filters").classList.contains("hidden"));
+    assert.match(app.$("#favorites-summary").textContent, /Nothing here yet/);
+  });
+
+  test("deleting a recipe drops its tags from the list's tag counts", async () => {
     app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r3", "fancy")) });
     await app.go("#/edit/r1");
     app.$("#btn-delete-recipe").click();
     app.$("#btn-confirm-delete").click();
     await app.settle();
-    await app.go("#/tags");
-    assert.deepEqual(app.$$("#tag-filter .tag").map((c) => c.textContent), ["fancy 1"]);
+    await app.go("#/");
+    assert.deepEqual(filterChips(), ["fancy 1"]);
   });
 
   test("a tag you add shows for everyone else", async () => {
@@ -793,7 +851,7 @@ describe("tags", () => {
     app.$("#login-key").value = ACCESS_KEY;
     app.submit(app.$("#login-form"));
     await app.settle();
-    await app.go("#/tags");
+    await app.go("#/?tags=fancy");
     assert.deepEqual(app.$$("#tag-filter .tag").map((c) => c.dataset.tag), ["fancy"]);
     assert.deepEqual(listedTitles(), ["Apple Pie"]);
   });

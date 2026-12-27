@@ -54,7 +54,8 @@ const state = {
   tags: [],
   // Whether the recipe page shows the tag picker instead of just its tags.
   editingTags: false,
-  search: "",
+  // What's typed in each list page's search box.
+  search: { list: "", favorites: "", wantToTry: "" },
   editingNoteId: null,
   confirmDeleteNoteId: null,
   // The ingredient or step someone is writing a note on: { section, index }, or null.
@@ -93,21 +94,23 @@ const el = {
 
   listView: document.getElementById("list-view"),
   search: document.getElementById("search"),
+  tagFilter: document.getElementById("tag-filter"),
   listSummary: document.getElementById("list-summary"),
   recipeList: document.getElementById("recipe-list"),
 
   favoritesView: document.getElementById("favorites-view"),
+  favoritesFilters: document.getElementById("favorites-filters"),
+  favoritesSearch: document.getElementById("favorites-search"),
+  favoritesTagFilter: document.getElementById("favorites-tag-filter"),
   favoritesSummary: document.getElementById("favorites-summary"),
   favoritesList: document.getElementById("favorites-list"),
 
   wantToTryView: document.getElementById("want-to-try-view"),
+  wantToTryFilters: document.getElementById("want-to-try-filters"),
+  wantToTrySearch: document.getElementById("want-to-try-search"),
+  wantToTryTagFilter: document.getElementById("want-to-try-tag-filter"),
   wantToTrySummary: document.getElementById("want-to-try-summary"),
   wantToTryList: document.getElementById("want-to-try-list"),
-
-  tagsView: document.getElementById("tags-view"),
-  tagFilter: document.getElementById("tag-filter"),
-  tagsSummary: document.getElementById("tags-summary"),
-  tagsList: document.getElementById("tags-list"),
 
   recipeView: document.getElementById("recipe-view"),
   recipeArticle: document.getElementById("recipe-article"),
@@ -142,7 +145,7 @@ const el = {
   }
 };
 
-const VIEWS = { login: el.loginView, list: el.listView, favorites: el.favoritesView, wantToTry: el.wantToTryView, tags: el.tagsView, recipe: el.recipeView, form: el.formView };
+const VIEWS = { login: el.loginView, list: el.listView, favorites: el.favoritesView, wantToTry: el.wantToTryView, recipe: el.recipeView, form: el.formView };
 
 // --- Helpers ---
 let loadingCount = 0;
@@ -352,22 +355,22 @@ async function loadAllData() {
 }
 
 // --- Routing ---
-// The page address says what to show (#/, #/favorites, #/want-to-try, #/tags, #/recipe/<id>, #/new, #/edit/<id>),
-// so the phone's back button works and a recipe link can be shared. #/tags/<tag>,<tag> shows the
-// recipes with all of those tags.
+// The page address says what to show (#/, #/favorites, #/want-to-try, #/recipe/<id>, #/new, #/edit/<id>),
+// so the phone's back button works and a recipe link can be shared. On the list pages, ?tags=<tag>,<tag>
+// shows just the recipes with all of those tags (#/favorites?tags=fancy,weeknight).
 function currentRoute() {
-  const [page, rawId] = location.hash.replace(/^#\/?/, "").split("/");
-  if (page === "tags") {
-    const tags = (rawId || "").split(",").map((t) => normalizeTag(decodeURIComponent(t))).filter(Boolean);
-    return { view: "tags", id: null, tags: [...new Set(tags)] };
-  }
+  const [path, query = ""] = location.hash.replace(/^#\/?/, "").split("?");
+  const [page, rawId] = path.split("/");
+  // #/tags/<tag>,<tag> was the old Tags page; it opens the recipe list with those tags picked.
+  const rawTags = page === "tags" ? rawId : query.match(/(?:^|&)tags=([^&]*)/)?.[1];
+  const tags = [...new Set((rawTags || "").split(",").map((t) => normalizeTag(decodeURIComponent(t))).filter(Boolean))];
   const id = rawId ? decodeURIComponent(rawId) : null;
-  if (page === "recipe" && id) return { view: "recipe", id };
-  if (page === "edit" && id) return { view: "form", id };
-  if (page === "new") return { view: "form", id: null };
-  if (page === "favorites") return { view: "favorites", id: null };
-  if (page === "want-to-try") return { view: "wantToTry", id: null };
-  return { view: "list", id: null };
+  if (page === "recipe" && id) return { view: "recipe", id, tags: [] };
+  if (page === "edit" && id) return { view: "form", id, tags: [] };
+  if (page === "new") return { view: "form", id: null, tags: [] };
+  if (page === "favorites") return { view: "favorites", id: null, tags };
+  if (page === "want-to-try") return { view: "wantToTry", id: null, tags };
+  return { view: "list", id: null, tags };
 }
 
 function showView(viewName) {
@@ -393,6 +396,7 @@ function enterRoute() {
   closeMenu();
   closePenPanel();
   if (el.deleteDialog.open) el.deleteDialog.close();
+  if (/^#\/tags(\/|$)/.test(location.hash)) history.replaceState(null, "", listHref("list", route.tags));
 
   if (state.flash) {
     showMessage(state.flash.text, state.flash.isError);
@@ -412,7 +416,7 @@ function render() {
     const recipe = findRecipe(route.id);
     if (!recipe) {
       showView("list");
-      renderList();
+      renderListPage("list");
       showMessage("That recipe wasn’t found. It may have been deleted.", true);
       return;
     }
@@ -424,18 +428,8 @@ function render() {
     showView("form");
     return;
   }
-  if (route.view === "favorites" || route.view === "wantToTry") {
-    showView(route.view);
-    renderPersonalList(route.view);
-    return;
-  }
-  if (route.view === "tags") {
-    showView("tags");
-    renderTags();
-    return;
-  }
-  showView("list");
-  renderList();
+  showView(route.view);
+  renderListPage(route.view);
 }
 
 // Categories are matched ignoring capitalization ("dessert" = "Dessert"); each is shown with
@@ -456,24 +450,108 @@ function categoryLabels() {
   return labels;
 }
 
-// --- Recipe List ---
-function renderList() {
-  const total = state.recipes.length;
-  const query = state.search.trim().toLowerCase();
-  const matches = state.recipes.filter(
-    (r) => !query || [r.title, r.category, r.ingredients, ...tagsFor(r.recipe_id)].join("\n").toLowerCase().includes(query)
-  );
-
-  if (total === 0) {
-    el.listSummary.innerHTML = `No recipes yet. <a href="#/new">Add the first one.</a>`;
-  } else if (query) {
-    el.listSummary.textContent = `${matches.length} of ${total} recipes match “${state.search.trim()}”.`;
-  } else {
-    el.listSummary.textContent = total === 1 ? "1 recipe" : `${total} recipes`;
+// --- Recipe lists ---
+// Three pages list recipes: every recipe (#/), your favorites and your want-to-try list. Each has a
+// search box (titles, categories, ingredients and tags) and a row of the tags on its recipes, with
+// how many have each. Tapping tags shows just the recipes with all of them, and the search narrows
+// that down further. The picked tags are in the address, so Back undoes a tap and a tag on a recipe
+// page can link to the list; what's typed in a search box stays while you look at a recipe.
+// `empty` is shown when the page has no recipes at all; the favorites and want-to-try pages then hide
+// their search box and tags (`filters`).
+const LIST_PAGES = {
+  list: {
+    href: "#/",
+    search: el.search,
+    tagFilter: el.tagFilter,
+    summary: el.listSummary,
+    items: el.recipeList,
+    empty: `No recipes yet. <a href="#/new">Add the first one.</a>`
+  },
+  favorites: {
+    href: "#/favorites",
+    filters: el.favoritesFilters,
+    search: el.favoritesSearch,
+    tagFilter: el.favoritesTagFilter,
+    summary: el.favoritesSummary,
+    items: el.favoritesList,
+    empty: "Nothing here yet. Tap the star beside a recipe’s title to add it."
+  },
+  wantToTry: {
+    href: "#/want-to-try",
+    filters: el.wantToTryFilters,
+    search: el.wantToTrySearch,
+    tagFilter: el.wantToTryTagFilter,
+    summary: el.wantToTrySummary,
+    items: el.wantToTryList,
+    empty: "Nothing here yet. Tap the bookmark beside a recipe’s title to save it for later."
   }
+};
 
-  el.recipeList.innerHTML = recipesByCategoryHtml(matches, { marks: PERSONAL_LIST_NAMES });
+function listHref(view, tags) {
+  const { href } = LIST_PAGES[view];
+  return tags.length ? `${href}?tags=${tags.map(encodeURIComponent).join(",")}` : href;
 }
+
+function matchesSearch(recipe, query) {
+  const text = [recipe.title, recipe.category, recipe.ingredients, ...tagsFor(recipe.recipe_id)].join("\n");
+  return !query || text.toLowerCase().includes(query.toLowerCase());
+}
+
+// The tags on a page's recipes as on/off chips, A–Z, each with how many of the page's recipes have
+// it. A picked tag stays even if none of them have it (from an old link, say), so it can be unpicked.
+function tagFilterHtml(recipes, picked) {
+  const counts = tagCounts(recipes);
+  return [...new Set([...counts.keys(), ...picked])]
+    .sort((a, b) => a.localeCompare(b))
+    .map((t) => `<button type="button" class="tag" data-tag="${escapeHtml(t)}" aria-pressed="${picked.includes(t)}">${escapeHtml(t)} <span class="tag-count">${counts.get(t) || 0}</span></button>`)
+    .join(" ");
+}
+
+function listSummaryText(shown, total, picked, query) {
+  if (!picked.length && !query) return total === 1 ? "1 recipe" : `${total} recipes`;
+  const which = new Intl.ListFormat("en", { type: "conjunction" }).format(picked.map((t) => `“${t}”`));
+  if (!query) return `${shown} of ${total} recipes are tagged ${which}.`;
+  return `${shown} of ${total} recipes ${picked.length ? `tagged ${which} ` : ""}match “${query}”.`;
+}
+
+// Draws a list page, grouped by category. The favorites and want-to-try pages show the other list's
+// marks but not their own (every recipe there has it).
+function renderListPage(view) {
+  const page = LIST_PAGES[view];
+  const recipes = view === "list" ? state.recipes : state.recipes.filter((r) => isOnPersonalList(view, r.recipe_id));
+  const picked = currentRoute().tags;
+  const query = state.search[view].trim();
+  const matches = recipes.filter((r) => picked.every((t) => hasTag(r.recipe_id, t)) && matchesSearch(r, query));
+
+  page.filters?.classList.toggle("hidden", !recipes.length);
+  page.tagFilter.innerHTML = tagFilterHtml(recipes, picked);
+  if (recipes.length) page.summary.textContent = listSummaryText(matches.length, recipes.length, picked, query);
+  else page.summary.innerHTML = page.empty;
+  page.items.innerHTML = recipesByCategoryHtml(matches, { marks: PERSONAL_LIST_NAMES.filter((l) => l !== view) });
+}
+
+Object.entries(LIST_PAGES).forEach(([view, page]) => {
+  page.search.addEventListener("input", () => {
+    state.search[view] = page.search.value;
+    renderListPage(view);
+  });
+
+  // Tapping a tag picks it or unpicks it. The address changes too, so Back undoes it, but the page
+  // doesn't jump to the top and focus stays on the tag.
+  page.tagFilter.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-tag]");
+    if (!chip) return;
+    const tag = chip.dataset.tag;
+    const picked = currentRoute().tags;
+    history.pushState(null, "", listHref(view, picked.includes(tag) ? picked.filter((t) => t !== tag) : [...picked, tag]));
+    showMessage("");
+    renderListPage(view);
+    [...page.tagFilter.querySelectorAll("[data-tag]")].find((c) => c.dataset.tag === tag)?.focus();
+  });
+
+  // Load errors don't bubble, so this listens while the event travels down instead.
+  page.items.addEventListener("error", dropBrokenThumbnail, true);
+});
 
 // A small square of the recipe's photo, cropped to fit, beside its title in the lists. Recipes
 // without a photo (or whose photo won't load) get the first letter of their title instead, so the
@@ -497,12 +575,6 @@ function dropBrokenThumbnail(e) {
   e.target.remove();
 }
 
-// Load errors don't bubble, so these listen while the event travels down instead.
-el.recipeList.addEventListener("error", dropBrokenThumbnail, true);
-el.favoritesList.addEventListener("error", dropBrokenThumbnail, true);
-el.wantToTryList.addEventListener("error", dropBrokenThumbnail, true);
-el.tagsList.addEventListener("error", dropBrokenThumbnail, true);
-
 // One row of a recipe list: a thumbnail, the title, how many comments and notes it has, and a
 // small mark for each of your lists named in `marks` that it's on ("favorites", "wantToTry").
 function recipeItemHtml(r, { marks = [] } = {}) {
@@ -523,7 +595,7 @@ function recipeItemHtml(r, { marks = [] } = {}) {
 const byTitle = (a, b) => a.title.localeCompare(b.title);
 
 // Recipes grouped by category, categories A–Z with recipes without one last under "Other", and
-// titles A–Z within each. Used by the recipe list, the favorites list and the tags page.
+// titles A–Z within each. Used by all three list pages.
 function recipesByCategoryHtml(recipes, options = {}) {
   const labels = categoryLabels();
   const groups = new Map();
@@ -569,11 +641,7 @@ const PERSONAL_LISTS = {
     addTitle: "Add to the recipes you want to try",
     removeTitle: "Remove from the recipes you want to try",
     added: "Added to the recipes you want to try.",
-    removed: "Removed from the recipes you want to try.",
-    href: "#/want-to-try",
-    summary: el.wantToTrySummary,
-    items: el.wantToTryList,
-    empty: "Nothing here yet. Tap the bookmark beside a recipe’s title to save it for later."
+    removed: "Removed from the recipes you want to try."
   },
   favorites: {
     action: "setFavorite",
@@ -586,11 +654,7 @@ const PERSONAL_LISTS = {
     addTitle: "Add to your favorites",
     removeTitle: "Remove from your favorites",
     added: "Added to your favorites.",
-    removed: "Removed from your favorites.",
-    href: "#/favorites",
-    summary: el.favoritesSummary,
-    items: el.favoritesList,
-    empty: "Nothing here yet. Tap the star beside a recipe’s title to add it."
+    removed: "Removed from your favorites."
   }
 };
 const PERSONAL_LIST_NAMES = Object.keys(PERSONAL_LISTS);
@@ -611,17 +675,6 @@ function personalListButtonHtml(list, recipe) {
   return `<button type="button" class="list-button ${buttonClass}${on ? " is-on" : ""}" data-action="toggle-list" data-list="${list}" aria-pressed="${on}" aria-label="${label}" title="${on ? removeTitle : addTitle}">${icon}</button>`;
 }
 
-// The Favorites and Want to try pages, laid out like the recipe list. Each shows the other list's
-// marks but not its own (every recipe there has it).
-function renderPersonalList(list) {
-  const { summary, items, empty } = PERSONAL_LISTS[list];
-  const recipes = state.recipes.filter((r) => isOnPersonalList(list, r.recipe_id));
-  summary.textContent = recipes.length
-    ? recipes.length === 1 ? "1 recipe" : `${recipes.length} recipes`
-    : empty;
-  items.innerHTML = recipesByCategoryHtml(recipes, { marks: PERSONAL_LIST_NAMES.filter((l) => l !== list) });
-}
-
 // Puts a recipe on one of your lists or takes it off, and shows it on whatever page is open. On the
 // recipe's own page only the button changes, so the page doesn't redraw and keyboard focus stays on it.
 function setOnPersonalList(list, id, on) {
@@ -633,7 +686,7 @@ function setOnPersonalList(list, id, on) {
     button.classList.toggle("is-on", on);
     button.setAttribute("aria-pressed", String(on));
     button.title = on ? removeTitle : addTitle;
-  } else if (["list", "favorites", "wantToTry", "tags"].includes(route.view)) {
+  } else if (LIST_PAGES[route.view]) {
     render();
   }
 }
@@ -643,7 +696,8 @@ function setOnPersonalList(list, id, on) {
 function togglePersonalList(list) {
   const recipe = findRecipe(currentRoute().id);
   if (!recipe || !PERSONAL_LISTS[list]) return;
-  const { action, flag, added, removed, href } = PERSONAL_LISTS[list];
+  const { action, flag, added, removed } = PERSONAL_LISTS[list];
+  const { href } = LIST_PAGES[list];
   const id = String(recipe.recipe_id);
   runOnce(`${action}:${id}`, null, async () => {
     const on = !isOnPersonalList(list, id);
@@ -661,8 +715,9 @@ function togglePersonalList(list) {
 
 // --- Tags ---
 // Anyone can put tags on a recipe (“low-effort”, “make-ahead”) or take them off, and everyone sees
-// them. On the recipe page the tags show under the title; Add tags (or Edit tags) opens a picker
-// there. The Tags page in the header menu shows the recipes with the tags you pick (decision 0013).
+// them. On the recipe page the tags show under the title, each a link to the recipe list showing just
+// the recipes with it; Add tags (or Edit tags) opens a picker there. Every list page can be narrowed
+// down by tags (see “Recipe lists” above; decision 0013).
 
 // Lowercase, with spaces as hyphens ("Date night" -> "date-night"), so the same tag typed two ways
 // is one tag. Code.gs does the same.
@@ -698,15 +753,12 @@ function tagsFor(id) {
   return tagChoices().filter((t) => hasTag(id, t));
 }
 
-function tagsHref(tags) {
-  return tags.length ? `#/tags/${tags.map(encodeURIComponent).join(",")}` : "#/tags";
-}
-
-// How many recipes have each tag, leaving out deleted recipes.
-function tagCounts() {
+// How many of these recipes have each tag.
+function tagCounts(recipes) {
+  const ids = new Set(recipes.map((r) => String(r.recipe_id)));
   const counts = new Map();
   state.tags.forEach((t) => {
-    if (findRecipe(t.recipe_id)) counts.set(t.tag, (counts.get(t.tag) || 0) + 1);
+    if (ids.has(t.recipe_id)) counts.set(t.tag, (counts.get(t.tag) || 0) + 1);
   });
   return counts;
 }
@@ -717,7 +769,7 @@ function tagChipsHtml(recipe) {
     .join(" ");
 }
 
-// Under the recipe's title: its tags, each a link to the others with that tag, or the picker:
+// Under the recipe's title: its tags, each a link to the recipe list showing those with it, or the picker:
 // every tag as an on/off chip, and a box for a new one.
 function recipeTagsHtml(recipe) {
   if (state.editingTags) {
@@ -734,7 +786,7 @@ function recipeTagsHtml(recipe) {
       </div>`;
   }
   const tags = tagsFor(recipe.recipe_id);
-  const links = tags.map((t) => `<a class="tag" href="${tagsHref([t])}">${escapeHtml(t)}</a>`).join(" ");
+  const links = tags.map((t) => `<a class="tag" href="${listHref("list", [t])}">${escapeHtml(t)}</a>`).join(" ");
   return `
     <div class="recipe-tags">
       ${tags.length ? `<span class="visually-hidden">Tags:</span> ${links}` : ""}
@@ -807,54 +859,6 @@ function addTypedTags(form) {
   showRecipeTags(recipe.recipe_id);
   input.focus();
 }
-
-// The Tags page: every tag as a chip, with how many recipes have it. With none picked, every tag
-// is listed with its recipes; picking tags shows the recipes that have all of them, grouped by
-// category like the recipe list.
-function renderTags() {
-  const picked = currentRoute().tags;
-  const counts = tagCounts();
-  const names = [...new Set([...counts.keys(), ...picked])].sort((a, b) => a.localeCompare(b));
-  el.tagFilter.innerHTML = names
-    .map((t) => `<button type="button" class="tag" data-tag="${escapeHtml(t)}" aria-pressed="${picked.includes(t)}">${escapeHtml(t)} <span class="tag-count">${counts.get(t) || 0}</span></button>`)
-    .join(" ");
-
-  if (!names.length) {
-    el.tagsSummary.textContent = "No tags yet. Open a recipe and tap Add tags under its title.";
-    el.tagsList.innerHTML = "";
-    return;
-  }
-  if (!picked.length) {
-    el.tagsSummary.textContent = "Tap a tag to see just its recipes, or more than one to narrow it down.";
-    el.tagsList.innerHTML = names
-      .map((t) => {
-        const recipes = state.recipes.filter((r) => hasTag(r.recipe_id, t)).sort(byTitle);
-        const items = recipes.map((r) => recipeItemHtml(r, { marks: PERSONAL_LIST_NAMES })).join("");
-        return `<h2 class="category-heading">${escapeHtml(t)}</h2><ul class="recipe-list">${items}</ul>`;
-      })
-      .join("");
-    return;
-  }
-  const recipes = state.recipes.filter((r) => picked.every((t) => hasTag(r.recipe_id, t)));
-  const which = new Intl.ListFormat("en", { type: "conjunction" }).format(picked.map((t) => `“${t}”`));
-  el.tagsSummary.textContent = recipes.length
-    ? `${recipes.length === 1 ? "1 recipe" : `${recipes.length} recipes`} tagged ${which}.`
-    : `No recipes are tagged ${which}.`;
-  el.tagsList.innerHTML = recipesByCategoryHtml(recipes, { marks: PERSONAL_LIST_NAMES });
-}
-
-// Tapping a chip picks it or unpicks it. The address changes too, so Back undoes it, but the page
-// doesn't jump to the top and focus stays on the chip.
-el.tagFilter.addEventListener("click", (e) => {
-  const chip = e.target.closest("[data-tag]");
-  if (!chip) return;
-  const tag = chip.dataset.tag;
-  const picked = currentRoute().tags;
-  history.pushState(null, "", tagsHref(picked.includes(tag) ? picked.filter((t) => t !== tag) : [...picked, tag]));
-  showMessage("");
-  renderTags();
-  [...el.tagFilter.querySelectorAll("[data-tag]")].find((c) => c.dataset.tag === tag)?.focus();
-});
 
 // --- Cooking mode ---
 // A switch at the top of each recipe keeps the screen from dimming or locking while you cook (the
@@ -1622,7 +1626,7 @@ el.btnConfirmDelete.addEventListener("click", () => {
 });
 
 // --- Header menu ---
-// The ☰ button opens a short list: Favorites, Want to try, Tags and Sign out. Choosing something, clicking anywhere
+// The ☰ button opens a short list: Favorites, Want to try and Sign out. Choosing something, clicking anywhere
 // else or pressing Escape closes it.
 function menuIsOpen() {
   return !el.menu.classList.contains("hidden");
@@ -1827,11 +1831,6 @@ document.getElementById("btn-logout").addEventListener("click", () => {
   closePenPanel();
   showMessage("");
   showView("login");
-});
-
-el.search.addEventListener("input", () => {
-  state.search = el.search.value;
-  renderList();
 });
 
 document.getElementById("btn-refresh").addEventListener("click", () => {

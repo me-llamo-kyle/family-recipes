@@ -781,7 +781,7 @@ textarea {
 }
 
 /* On phones the search box takes its own row, with Refresh and Add a recipe below it. */
-.list-toolbar #search {
+.list-toolbar .list-search {
   flex: 1 1 16rem;
 }
 
@@ -789,7 +789,7 @@ textarea {
   font-size: 0.85rem;
 }
 
-#list-summary {
+.list-summary {
   margin-top: 0.6rem;
 }
 
@@ -953,8 +953,8 @@ textarea {
 }
 
 /* --- Tags (decision 0013) ---
-   Small rounded labels. On the recipe page its tags are links to the Tags page; in the picker and
-   on the Tags page they're on/off buttons, filled terracotta with a tick when on. */
+   Small rounded labels. On the recipe page its tags are links to the recipe list; in the picker and
+   under the list pages' search boxes they're on/off buttons, filled terracotta with a tick when on. */
 .tag-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1039,8 +1039,13 @@ button.tag[aria-pressed="true"]::before {
   font-size: 0.85rem;
 }
 
-#tag-filter {
-  margin-bottom: 0.8rem;
+/* Under a list page's search box. */
+.tag-filter {
+  margin-top: 0.8rem;
+}
+
+.tag-filter:empty {
+  display: none;
 }
 
 /* Cooking mode, at the top of the recipe: an on/off switch for keeping the screen on. It slides
