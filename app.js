@@ -34,6 +34,10 @@ const PENS = [
 ];
 const PEN_CLASSES = [...HANDWRITINGS.map((h) => `hand-${h.id}`), ...PENS.map((p) => `pen-${p.id}`)];
 
+// Tags the picker offers before anyone has made up their own (decision 0013).
+const SUGGESTED_TAGS = ["low-effort", "fancy", "weeknight", "make-ahead"];
+const MAX_TAG_LENGTH = 40;
+
 // App State
 const state = {
   key: localStorage.getItem(STORAGE_KEY) || "",
@@ -44,6 +48,10 @@ const state = {
   notes: [],
   // IDs of the recipes you starred. The backend only sends your own (decision 0010).
   favorites: [],
+  // Every recipe's tags, shared by everyone: [{ recipe_id, tag }] (decision 0013).
+  tags: [],
+  // Whether the recipe page shows the tag picker instead of just its tags.
+  editingTags: false,
   search: "",
   editingNoteId: null,
   confirmDeleteNoteId: null,
@@ -90,6 +98,11 @@ const el = {
   favoritesSummary: document.getElementById("favorites-summary"),
   favoritesList: document.getElementById("favorites-list"),
 
+  tagsView: document.getElementById("tags-view"),
+  tagFilter: document.getElementById("tag-filter"),
+  tagsSummary: document.getElementById("tags-summary"),
+  tagsList: document.getElementById("tags-list"),
+
   recipeView: document.getElementById("recipe-view"),
   recipeArticle: document.getElementById("recipe-article"),
   notesList: document.getElementById("notes-list"),
@@ -123,7 +136,7 @@ const el = {
   }
 };
 
-const VIEWS = { login: el.loginView, list: el.listView, favorites: el.favoritesView, recipe: el.recipeView, form: el.formView };
+const VIEWS = { login: el.loginView, list: el.listView, favorites: el.favoritesView, tags: el.tagsView, recipe: el.recipeView, form: el.formView };
 
 // --- Helpers ---
 let loadingCount = 0;
@@ -312,6 +325,16 @@ async function loadAllData() {
   state.recipes = data.recipes || [];
   state.notes = data.notes || [];
   state.favorites = (data.favorites || []).map((f) => String(f.recipe_id));
+  // Tidied the way the backend stores them, in case some were typed into the Sheet by hand.
+  const tagKeys = new Set();
+  state.tags = [];
+  (data.tags || []).forEach((t) => {
+    const tag = { recipe_id: String(t.recipe_id), tag: normalizeTag(t.tag) };
+    const key = `${tag.recipe_id}\n${tag.tag}`;
+    if (!tag.tag || tagKeys.has(key)) return;
+    tagKeys.add(key);
+    state.tags.push(tag);
+  });
   // If a name is in the People tab twice, the first row counts (Code.gs updates that one).
   state.people = {};
   (data.people || []).forEach((p) => {
@@ -322,10 +345,15 @@ async function loadAllData() {
 }
 
 // --- Routing ---
-// The page address says what to show (#/, #/favorites, #/recipe/<id>, #/new, #/edit/<id>), so
-// the phone's back button works and a recipe link can be shared.
+// The page address says what to show (#/, #/favorites, #/tags, #/recipe/<id>, #/new, #/edit/<id>),
+// so the phone's back button works and a recipe link can be shared. #/tags/<tag>,<tag> shows the
+// recipes with all of those tags.
 function currentRoute() {
   const [page, rawId] = location.hash.replace(/^#\/?/, "").split("/");
+  if (page === "tags") {
+    const tags = (rawId || "").split(",").map((t) => normalizeTag(decodeURIComponent(t))).filter(Boolean);
+    return { view: "tags", id: null, tags: [...new Set(tags)] };
+  }
   const id = rawId ? decodeURIComponent(rawId) : null;
   if (page === "recipe" && id) return { view: "recipe", id };
   if (page === "edit" && id) return { view: "form", id };
@@ -352,6 +380,7 @@ function enterRoute() {
   state.confirmDeleteNoteId = null;
   state.openLine = null;
   state.lineAuthors = {};
+  state.editingTags = false;
   setCooking(false);
   closeMenu();
   closePenPanel();
@@ -392,6 +421,11 @@ function render() {
     renderFavorites();
     return;
   }
+  if (route.view === "tags") {
+    showView("tags");
+    renderTags();
+    return;
+  }
   showView("list");
   renderList();
 }
@@ -419,7 +453,7 @@ function renderList() {
   const total = state.recipes.length;
   const query = state.search.trim().toLowerCase();
   const matches = state.recipes.filter(
-    (r) => !query || [r.title, r.category, r.ingredients].join("\n").toLowerCase().includes(query)
+    (r) => !query || [r.title, r.category, r.ingredients, ...tagsFor(r.recipe_id)].join("\n").toLowerCase().includes(query)
   );
 
   if (total === 0) {
@@ -458,12 +492,28 @@ function dropBrokenThumbnail(e) {
 // Load errors don't bubble, so these listen while the event travels down instead.
 el.recipeList.addEventListener("error", dropBrokenThumbnail, true);
 el.favoritesList.addEventListener("error", dropBrokenThumbnail, true);
+el.tagsList.addEventListener("error", dropBrokenThumbnail, true);
+
+// One row of a recipe list: a thumbnail, the title, how many comments and notes it has, and with
+// `markFavorites`, a small star if it's one of yours.
+function recipeItemHtml(r, { markFavorites = false } = {}) {
+  const notes = state.notes.filter((n) => String(n.recipe_id) === String(r.recipe_id));
+  const comments = notes.filter((n) => !n.section).length;
+  const lineNotes = notes.length - comments;
+  const counts = [
+    comments ? `${comments} ${comments === 1 ? "comment" : "comments"}` : "",
+    lineNotes ? `${lineNotes} ${lineNotes === 1 ? "note" : "notes"}` : ""
+  ].filter(Boolean);
+  const countText = counts.map((c) => ` <span class="quiet">· ${c}</span>`).join("");
+  const mark = markFavorites && isFavorite(r.recipe_id) ? ` ${favoriteMarkHtml()}` : "";
+  return `<li>${thumbnailHtml(r)}<span class="recipe-line"><a href="${recipeHref(r.recipe_id)}" class="recipe-link">${escapeHtml(r.title)}</a>${mark}${countText}</span></li>`;
+}
+
+const byTitle = (a, b) => a.title.localeCompare(b.title);
 
 // Recipes grouped by category, categories A–Z with recipes without one last under "Other", and
-// titles A–Z within each. Used by the recipe list and the favorites list. Each recipe has a
-// thumbnail, how many comments and notes it has, and with `markFavorites`, a small star if it's one
-// of yours.
-function recipesByCategoryHtml(recipes, { markFavorites = false } = {}) {
+// titles A–Z within each. Used by the recipe list, the favorites list and the tags page.
+function recipesByCategoryHtml(recipes, options = {}) {
   const labels = categoryLabels();
   const groups = new Map();
   recipes.forEach((r) => {
@@ -478,19 +528,8 @@ function recipesByCategoryHtml(recipes, { markFavorites = false } = {}) {
   return sorted
     .map((group) => {
       const items = group.recipes
-        .sort((a, b) => a.title.localeCompare(b.title))
-        .map((r) => {
-          const notes = state.notes.filter((n) => String(n.recipe_id) === String(r.recipe_id));
-          const comments = notes.filter((n) => !n.section).length;
-          const lineNotes = notes.length - comments;
-          const counts = [
-            comments ? `${comments} ${comments === 1 ? "comment" : "comments"}` : "",
-            lineNotes ? `${lineNotes} ${lineNotes === 1 ? "note" : "notes"}` : ""
-          ].filter(Boolean);
-          const countText = counts.map((c) => ` <span class="quiet">· ${c}</span>`).join("");
-          const mark = markFavorites && isFavorite(r.recipe_id) ? ` ${favoriteMarkHtml()}` : "";
-          return `<li>${thumbnailHtml(r)}<span class="recipe-line"><a href="${recipeHref(r.recipe_id)}" class="recipe-link">${escapeHtml(r.title)}</a>${mark}${countText}</span></li>`;
-        })
+        .sort(byTitle)
+        .map((r) => recipeItemHtml(r, options))
         .join("");
       return `<h2 class="category-heading">${escapeHtml(group.name)}</h2><ul class="recipe-list">${items}</ul>`;
     })
@@ -561,6 +600,203 @@ function toggleFavorite() {
     }
   });
 }
+
+// --- Tags ---
+// Anyone can put tags on a recipe (“low-effort”, “make-ahead”) or take them off, and everyone sees
+// them. On the recipe page the tags show under the title; Add tags (or Edit tags) opens a picker
+// there. The Tags page in the header menu shows the recipes with the tags you pick (decision 0013).
+
+// Lowercase, with spaces as hyphens ("Date night" -> "date-night"), so the same tag typed two ways
+// is one tag. Code.gs does the same.
+function normalizeTag(text) {
+  return String(text ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, MAX_TAG_LENGTH)
+    .replace(/^-+|-+$/g, "");
+}
+
+// Tags typed in the picker this session, kept as choices even after being taken off again, so a
+// chip doesn't vanish from under your finger.
+const typedTags = new Set();
+
+function hasTag(id, tag) {
+  return state.tags.some((t) => t.recipe_id === String(id) && t.tag === tag);
+}
+
+// Every tag you can pick, in an order that stays put while you tap them: the suggestions first,
+// then every other tag in the book, A–Z.
+function tagChoices() {
+  const own = new Set([...state.tags.map((t) => t.tag), ...typedTags]);
+  SUGGESTED_TAGS.forEach((t) => own.delete(t));
+  return [...SUGGESTED_TAGS, ...[...own].sort((a, b) => a.localeCompare(b))];
+}
+
+// One recipe's tags, in the same order as the picker.
+function tagsFor(id) {
+  return tagChoices().filter((t) => hasTag(id, t));
+}
+
+function tagsHref(tags) {
+  return tags.length ? `#/tags/${tags.map(encodeURIComponent).join(",")}` : "#/tags";
+}
+
+// How many recipes have each tag, leaving out deleted recipes.
+function tagCounts() {
+  const counts = new Map();
+  state.tags.forEach((t) => {
+    if (findRecipe(t.recipe_id)) counts.set(t.tag, (counts.get(t.tag) || 0) + 1);
+  });
+  return counts;
+}
+
+function tagChipsHtml(recipe) {
+  return tagChoices()
+    .map((t) => `<button type="button" class="tag" data-action="toggle-tag" data-tag="${escapeHtml(t)}" aria-pressed="${hasTag(recipe.recipe_id, t)}">${escapeHtml(t)}</button>`)
+    .join(" ");
+}
+
+// Under the recipe's title: its tags, each a link to the others with that tag, or the picker:
+// every tag as an on/off chip, and a box for a new one.
+function recipeTagsHtml(recipe) {
+  if (state.editingTags) {
+    return `
+      <div class="recipe-tags is-editing">
+        <div class="tag-chips" role="group" aria-label="Tags">${tagChipsHtml(recipe)}</div>
+        <form class="tag-form">
+          <label for="new-tag" class="visually-hidden">New tag</label>
+          <input type="text" id="new-tag" maxlength="${MAX_TAG_LENGTH}" placeholder="New tag" autocomplete="off" autocapitalize="none" enterkeyhint="done" />
+          <button type="submit" class="button small">Add</button>
+          <button type="button" class="link-button" data-action="done-tags">Done</button>
+        </form>
+        <p class="quiet small">Everyone sees these tags.</p>
+      </div>`;
+  }
+  const tags = tagsFor(recipe.recipe_id);
+  const links = tags.map((t) => `<a class="tag" href="${tagsHref([t])}">${escapeHtml(t)}</a>`).join(" ");
+  return `
+    <div class="recipe-tags">
+      ${tags.length ? `<span class="visually-hidden">Tags:</span> ${links}` : ""}
+      <button type="button" class="link-button edit-tags" data-action="edit-tags">${tags.length ? "Edit tags" : "Add tags"}</button>
+    </div>`;
+}
+
+// Redraws just the tags on the open recipe, if it's this one, so a note being written stays open.
+// While picking, only the chips are redrawn (so a half-typed tag stays), and focus stays on the
+// chip it was on.
+function showRecipeTags(id) {
+  const route = currentRoute();
+  const box = el.recipeArticle.querySelector(".recipe-tags");
+  if (route.view !== "recipe" || String(route.id) !== String(id) || !box) return;
+  const recipe = findRecipe(id);
+  const chips = box.querySelector(".tag-chips");
+  if (state.editingTags && chips) {
+    const focused = chips.contains(document.activeElement) ? document.activeElement.dataset.tag : null;
+    chips.innerHTML = tagChipsHtml(recipe);
+    if (focused) [...chips.querySelectorAll("[data-tag]")].find((c) => c.dataset.tag === focused)?.focus();
+  } else {
+    box.outerHTML = recipeTagsHtml(recipe);
+  }
+}
+
+function setEditingTags(on) {
+  const recipe = findRecipe(currentRoute().id);
+  if (!recipe) return;
+  state.editingTags = on;
+  showRecipeTags(recipe.recipe_id);
+  el.recipeArticle.querySelector(on ? ".recipe-tags .tag" : ".edit-tags")?.focus();
+}
+
+function setTagState(id, tag, on) {
+  state.tags = state.tags.filter((t) => !(t.recipe_id === id && t.tag === tag)).concat(on ? [{ recipe_id: id, tag }] : []);
+  showRecipeTags(id);
+}
+
+// Like the star: the chip changes as soon as it's tapped, and changes back if saving fails.
+function toggleTag(tag) {
+  const recipe = findRecipe(currentRoute().id);
+  if (!recipe) return;
+  const id = String(recipe.recipe_id);
+  runOnce(`setTag:${id}:${tag}`, null, async () => {
+    const tagged = !hasTag(id, tag);
+    setTagState(id, tag, tagged);
+    try {
+      await apiRequest("setTag", { recipe_id: id, author_name: state.userName, tag, tagged });
+    } catch (err) {
+      setTagState(id, tag, !tagged);
+      showMessage(err.message, true);
+    }
+  });
+}
+
+// A new tag goes on the recipe straight away. Commas separate several ("fancy, for guests").
+function addTypedTags(form) {
+  const input = form.querySelector("input");
+  const recipe = findRecipe(currentRoute().id);
+  const tags = [...new Set(input.value.split(",").map(normalizeTag).filter(Boolean))];
+  if (!recipe || !tags.length) {
+    input.focus();
+    return;
+  }
+  input.value = "";
+  tags.forEach((t) => {
+    typedTags.add(t);
+    if (!hasTag(recipe.recipe_id, t)) toggleTag(t);
+  });
+  showRecipeTags(recipe.recipe_id);
+  input.focus();
+}
+
+// The Tags page: every tag as a chip, with how many recipes have it. With none picked, every tag
+// is listed with its recipes; picking tags shows the recipes that have all of them, grouped by
+// category like the recipe list.
+function renderTags() {
+  const picked = currentRoute().tags;
+  const counts = tagCounts();
+  const names = [...new Set([...counts.keys(), ...picked])].sort((a, b) => a.localeCompare(b));
+  el.tagFilter.innerHTML = names
+    .map((t) => `<button type="button" class="tag" data-tag="${escapeHtml(t)}" aria-pressed="${picked.includes(t)}">${escapeHtml(t)} <span class="tag-count">${counts.get(t) || 0}</span></button>`)
+    .join(" ");
+
+  if (!names.length) {
+    el.tagsSummary.textContent = "No tags yet. Open a recipe and tap Add tags under its title.";
+    el.tagsList.innerHTML = "";
+    return;
+  }
+  if (!picked.length) {
+    el.tagsSummary.textContent = "Tap a tag to see just its recipes, or more than one to narrow it down.";
+    el.tagsList.innerHTML = names
+      .map((t) => {
+        const recipes = state.recipes.filter((r) => hasTag(r.recipe_id, t)).sort(byTitle);
+        const items = recipes.map((r) => recipeItemHtml(r, { markFavorites: true })).join("");
+        return `<h2 class="category-heading">${escapeHtml(t)}</h2><ul class="recipe-list">${items}</ul>`;
+      })
+      .join("");
+    return;
+  }
+  const recipes = state.recipes.filter((r) => picked.every((t) => hasTag(r.recipe_id, t)));
+  const which = new Intl.ListFormat("en", { type: "conjunction" }).format(picked.map((t) => `“${t}”`));
+  el.tagsSummary.textContent = recipes.length
+    ? `${recipes.length === 1 ? "1 recipe" : `${recipes.length} recipes`} tagged ${which}.`
+    : `No recipes are tagged ${which}.`;
+  el.tagsList.innerHTML = recipesByCategoryHtml(recipes, { markFavorites: true });
+}
+
+// Tapping a chip picks it or unpicks it. The address changes too, so Back undoes it, but the page
+// doesn't jump to the top and focus stays on the chip.
+el.tagFilter.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-tag]");
+  if (!chip) return;
+  const tag = chip.dataset.tag;
+  const picked = currentRoute().tags;
+  history.pushState(null, "", tagsHref(picked.includes(tag) ? picked.filter((t) => t !== tag) : [...picked, tag]));
+  showMessage("");
+  renderTags();
+  [...el.tagFilter.querySelectorAll("[data-tag]")].find((c) => c.dataset.tag === tag)?.focus();
+});
 
 // --- Cooking mode ---
 // A switch at the top of each recipe keeps the screen from dimming or locking while you cook (the
@@ -808,6 +1044,7 @@ function renderRecipe(recipe) {
         ${starButtonHtml(recipe)}
       </div>
       ${meta.length ? `<p class="recipe-meta">${meta.join(" · ")}</p>` : ""}
+      ${recipeTagsHtml(recipe)}
       <p class="recipe-actions"><a href="#/edit/${encodeURIComponent(recipe.recipe_id)}" class="button small">Edit recipe</a> <button type="button" class="button small print-button" data-action="print">Print</button></p>
     </header>
     ${photo}
@@ -1065,6 +1302,14 @@ el.recipeArticle.addEventListener("click", (e) => {
     toggleFavorite();
     return;
   }
+  if (button?.dataset.action === "toggle-tag") {
+    toggleTag(button.dataset.tag);
+    return;
+  }
+  if (button?.dataset.action === "edit-tags" || button?.dataset.action === "done-tags") {
+    setEditingTags(button.dataset.action === "edit-tags");
+    return;
+  }
   if (button?.dataset.action === "toggle-cooking") {
     setCooking(!state.cooking);
     return;
@@ -1096,6 +1341,11 @@ el.notesList.addEventListener("submit", (e) => {
 });
 
 el.recipeArticle.addEventListener("submit", (e) => {
+  if (e.target.classList.contains("tag-form")) {
+    e.preventDefault();
+    addTypedTags(e.target);
+    return;
+  }
   if (!e.target.classList.contains("margin-form")) return;
   e.preventDefault();
   saveMarginNote(e.target);
@@ -1132,6 +1382,8 @@ document.addEventListener("keydown", (e) => {
   } else if (penPanelIsOpen()) {
     closePenPanel();
     el.navUser.focus();
+  } else if (currentRoute().view === "recipe" && state.editingTags) {
+    setEditingTags(false);
   } else if (currentRoute().view === "recipe") {
     closeOpenLine();
   }
@@ -1300,6 +1552,7 @@ el.btnConfirmDelete.addEventListener("click", () => {
       state.recipes = state.recipes.filter((r) => String(r.recipe_id) !== id);
       state.notes = state.notes.filter((n) => String(n.recipe_id) !== id);
       state.favorites = state.favorites.filter((f) => f !== id);
+      state.tags = state.tags.filter((t) => t.recipe_id !== id);
       state.flash = { text: `Deleted “${recipe.title}”.` };
       location.hash = "#/";
     } catch (err) {
@@ -1310,7 +1563,7 @@ el.btnConfirmDelete.addEventListener("click", () => {
 });
 
 // --- Header menu ---
-// The ☰ button opens a short list: Favorites and Sign out. Choosing something, clicking anywhere
+// The ☰ button opens a short list: Favorites, Tags and Sign out. Choosing something, clicking anywhere
 // else or pressing Escape closes it.
 function menuIsOpen() {
   return !el.menu.classList.contains("hidden");
@@ -1506,6 +1759,8 @@ document.getElementById("btn-logout").addEventListener("click", () => {
   state.recipes = [];
   state.notes = [];
   state.favorites = [];
+  state.tags = [];
+  typedTags.clear();
   state.people = {};
   setCooking(false);
   closeMenu();

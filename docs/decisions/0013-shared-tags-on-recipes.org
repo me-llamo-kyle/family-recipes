@@ -1,0 +1,66 @@
+* 0013. Shared tags on recipes
+
+- *Status:* Accepted
+- *Date:* 2026-12-26
+
+** Context
+
+The family wants to find recipes by more than their one category: what's quick on a weeknight,
+what's for company, what can be made the day before. Tags like "low-effort" or "make-ahead" are
+facts about the recipe more than anyone's opinion, so one person's tag helps everyone. Family
+members aren't technical, so making up a tag has to be as easy as typing a word.
+
+Personal lists, such as recipes someone wants to try, are a different thing: they mean nothing
+shared. Favorites (decision 0010) already cover one personal list; a "want to try" list would be
+another like it, not a tag.
+
+** Decision
+
+- *Tags are shared.* Everyone sees every tag, and anyone can put a tag on any recipe or take one
+  off, as anyone can edit any recipe.
+- *They live on a new ~Tags~ tab,* with one row per recipe per tag: ~recipe_id~, ~tag~,
+  ~added_by~, ~timestamp~. ~added_by~ is there for people looking at the Sheet; the site doesn't
+  show it.
+- *~fetchData~ returns every tag* in a new ~tags~ list.
+- *A new ~setTag~ action* takes ~recipe_id~, ~author_name~, ~tag~ and ~tagged: true~ or ~false~.
+  Like ~setFavorite~ it says which way rather than toggling, so repeating it changes nothing and a
+  recipe never gets the same tag twice. Taking a tag off removes its row, whoever added it. The tab
+  makes itself the first time a recipe is tagged; ~setupSheets~ creates it too.
+- *Tags are tidied before they're stored:* lowercase, spaces and underscores as hyphens, a leading
+  ~#~ dropped, at most 40 characters. "Date Night" and "date-night" are the same tag. Any word is
+  allowed; the site suggests four to start with (~low-effort~, ~fancy~, ~weeknight~,
+  ~make-ahead~), but the backend doesn't know about them.
+- *On the site:* a recipe's tags show under its title, each linking to the Tags page with that tag
+  picked. *Add tags* (or *Edit tags*) opens a picker in place: the suggestions and every tag in the
+  book, as on/off chips, and a box for a new one. Chips change at once and change back if saving
+  fails. The *Tags* page (~#/tags~, in the ☰ menu under Favorites) lists every tag with how many
+  recipes have it; picking one or more shows the recipes with all of them
+  (~#/tags/fancy,weeknight~). Searching the recipe list matches tags too.
+
+** Alternatives considered
+
+- *A ~tags~ column on Recipes,* edited on the edit page with the other fields. Tags would travel
+  with the recipe row (into Deleted recipes too) and there'd be no new tab. But tapping a tag would
+  mean rewriting the whole recipe row, racing with anyone editing the recipe, or else tags could only
+  be changed on the edit page, which is a lot of steps for a one-word change.
+- *Per-person tags,* like favorites, each person seeing only their own. Built first, then turned
+  down: "low-effort" from one person is useful to everyone, and the one clearly personal tag
+  ("want-to-try") fits better as its own list like Favorites (see the roadmap).
+- *One row per recipe, with all its tags in one cell* ("fancy, weeknight"). Fewer rows, but every
+  change rewrites the whole list, so two quick taps (or two people) can undo each other, and the
+  cell needs a separator that tags can't contain.
+- *A fixed list of tags.* Simpler and no stray spellings, but the family should be able to make up
+  their own. Tidying spellings catches the most common near-duplicates.
+
+** Consequences
+
+- One new tab, made on first use. Running ~setupSheets~ after deploying is optional but keeps the
+  header in place.
+- Anyone can remove a tag someone else added. As with recipe edits, the family is trusted not to
+  fight over it; the Sheet's version history is the backstop.
+- Stray spellings ("bbq" and "barbecue") will happen; fixing them means retagging on the site or
+  editing the Tags tab.
+- Deleting a recipe leaves its Tags rows behind (as with notes and favorites), so they come back if
+  the recipe is put back; the site ignores tags whose recipe is missing.
+- Tags typed by hand into the Sheet are tidied when read, so "Fancy" there shows as "fancy".
+- Older copies of the site don't ask for or send tags; they keep working.

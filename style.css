@@ -945,6 +945,97 @@ textarea {
   margin-left: auto;
 }
 
+/* --- Tags (decision 0013) ---
+   Small rounded labels. On the recipe page its tags are links to the Tags page; in the picker and
+   on the Tags page they're on/off buttons, filled terracotta with a tick when on. */
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  background: var(--note-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tag:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+button.tag[aria-pressed="false"] {
+  border-color: var(--field-border);
+  background: transparent;
+}
+
+button.tag[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+}
+
+button.tag[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+.tag-count {
+  margin-left: 0.15em;
+  opacity: 0.7;
+}
+
+/* Under the title and meta: its tags, then Add tags / Edit tags. */
+.recipe-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: -0.2rem 0 0.9rem;
+}
+
+.recipe-tags .edit-tags {
+  margin-left: 0.2rem;
+  color: var(--quiet);
+  font-size: 0.85rem;
+}
+
+.recipe-tags.is-editing {
+  display: block;
+  padding: 0.7rem 0.9rem 0.1rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.tag-form {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.7rem 0 0.4rem;
+}
+
+.tag-form input {
+  flex: 0 1 12rem;
+  padding: 0.2rem 0.5rem;
+}
+
+.tag-form .link-button {
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+#tag-filter {
+  margin-bottom: 0.8rem;
+}
+
 /* Cooking mode, at the top of the recipe: an on/off switch for keeping the screen on. It slides
    right and turns terracotta when on. */
 .cooking-row {
@@ -1338,6 +1429,7 @@ li.line.is-open .line-text {
   .dialog,
   .cooking-row,
   .star-button,
+  .recipe-tags,
   .recipe-actions,
   .line-hint,
   .line-marker,

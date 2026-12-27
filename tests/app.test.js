@@ -101,7 +101,7 @@ describe("login", () => {
 describe("header menu", () => {
   const isOpen = () => !app.$("#site-menu").classList.contains("hidden");
 
-  test("the ☰ button opens and closes a menu with Favorites and Sign out", async () => {
+  test("the ☰ button opens and closes a menu with Favorites, Tags and Sign out", async () => {
     app = await loadApp({ seed: seed() });
     const button = app.$("#btn-menu");
     assert.ok(!isOpen());
@@ -111,7 +111,7 @@ describe("header menu", () => {
     button.click();
     assert.ok(isOpen());
     assert.equal(button.getAttribute("aria-expanded"), "true");
-    assert.deepEqual(app.$$("#site-menu li").map((li) => li.textContent.trim()), ["Favorites", "Sign out"]);
+    assert.deepEqual(app.$$("#site-menu li").map((li) => li.textContent.trim()), ["Favorites", "Tags", "Sign out"]);
 
     button.click();
     assert.ok(!isOpen());
@@ -449,6 +449,240 @@ describe("favorites", () => {
     await app.settle();
     await app.go("#/favorites");
     assert.deepEqual(favoriteTitles(), ["Apple Pie"]);
+  });
+});
+
+describe("tags", () => {
+  const tg = (recipe_id, tag, added_by = "Mom") => ({ recipe_id, tag, added_by, timestamp: "2026-11-05T12:00:00.000Z" });
+  const withTags = (...tags) => ({ ...seed(), tags });
+  const box = () => app.$("#recipe-article .recipe-tags");
+  const chip = (tag) => app.$$("#recipe-article .tag-chips .tag").find((c) => c.dataset.tag === tag);
+  const chipNames = () => app.$$("#recipe-article .tag-chips .tag").map((c) => c.dataset.tag);
+  const shownTags = () => app.$$("#recipe-article .recipe-tags a.tag").map((a) => a.textContent);
+  const filterChip = (tag) => app.$$("#tag-filter .tag").find((c) => c.dataset.tag === tag);
+  const listedTitles = () => app.$$("#tags-list a").map((a) => a.textContent);
+  const openPicker = () => app.$("#recipe-article [data-action=\"edit-tags\"]").click();
+
+  test("the recipe page shows everyone's tags on it, linking to the Tags page", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy", "Kyle"), tg("r1", "low-effort"), tg("r1", "spicy", "Alex"), tg("r1", "Spicy"), tg("r2", "weeknight")) });
+    await app.go("#/recipe/r1");
+    assert.deepEqual(shownTags(), ["low-effort", "fancy", "spicy"], "in the picker's order, once each");
+    assert.equal(app.$("#recipe-article a.tag").getAttribute("href"), "#/tags/low-effort");
+    assert.equal(app.$("#recipe-article .edit-tags").textContent, "Edit tags");
+    await app.go("#/recipe/r3");
+    assert.deepEqual(shownTags(), []);
+    assert.equal(app.$("#recipe-article .edit-tags").textContent, "Add tags");
+  });
+
+  test("Add tags opens a picker with the suggestions and every tag in the book, this recipe's marked", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r2", "Grandma's", "Alex"), tg("r2", "brunch")) });
+    await app.go("#/recipe/r1");
+    openPicker();
+    assert.ok(box().classList.contains("is-editing"));
+    assert.deepEqual(chipNames(), ["low-effort", "fancy", "weeknight", "make-ahead", "brunch", "grandma's"]);
+    assert.equal(chip("fancy").getAttribute("aria-pressed"), "true");
+    assert.equal(chip("brunch").getAttribute("aria-pressed"), "false");
+    assert.equal(app.document.activeElement, chip("low-effort"));
+    assert.match(box().textContent, /Everyone sees these tags/);
+  });
+
+  test("tapping a chip tags the recipe at once, saves it once, and keeps focus on the chip", async () => {
+    app = await loadApp({ seed: seed(), latency: 20 });
+    await app.go("#/recipe/r2");
+    openPicker();
+    chip("fancy").focus();
+    chip("fancy").click();
+    chip("fancy").click();
+    assert.equal(chip("fancy").getAttribute("aria-pressed"), "true", "before the save finishes");
+    await app.settle();
+    assert.equal(app.callsTo("setTag").length, 1);
+    assert.deepEqual(
+      (({ recipe_id, author_name, tag, tagged }) => ({ recipe_id, author_name, tag, tagged }))(app.callsTo("setTag")[0]),
+      { recipe_id: "r2", author_name: "Kyle", tag: "fancy", tagged: true }
+    );
+    assert.equal(app.document.activeElement, chip("fancy"));
+
+    app.$("#recipe-article [data-action=\"done-tags\"]").click();
+    assert.deepEqual(shownTags(), ["fancy"]);
+    assert.equal(app.document.activeElement, app.$("#recipe-article .edit-tags"));
+  });
+
+  test("tapping a marked chip takes the tag off, even one someone else added", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy", "Alex")) });
+    await app.go("#/recipe/r1");
+    openPicker();
+    chip("fancy").click();
+    await app.settle();
+    assert.equal(chip("fancy").getAttribute("aria-pressed"), "false");
+    assert.equal(app.callsTo("setTag")[0].tagged, false);
+    assert.deepEqual(app.backend.db.tags, []);
+  });
+
+  test("a new tag is tidied up and added; commas separate several, and the box empties", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r2");
+    openPicker();
+    app.$("#new-tag").value = "  Date Night, fancy ,, ";
+    app.submit(app.$("#recipe-article .tag-form"));
+    await app.settle();
+    assert.deepEqual(app.callsTo("setTag").map((c) => c.tag).sort(), ["date-night", "fancy"]);
+    assert.equal(app.$("#new-tag").value, "");
+    assert.equal(app.document.activeElement, app.$("#new-tag"));
+    assert.equal(chip("date-night").getAttribute("aria-pressed"), "true");
+
+    // Taking a new tag off again leaves its chip there, so it doesn't vanish under your finger.
+    chip("date-night").click();
+    await app.settle();
+    assert.equal(chip("date-night").getAttribute("aria-pressed"), "false");
+  });
+
+  test("adding a tag the recipe already has, or an empty one, sends nothing", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy")) });
+    await app.go("#/recipe/r1");
+    openPicker();
+    app.$("#new-tag").value = "FANCY";
+    app.submit(app.$("#recipe-article .tag-form"));
+    app.$("#new-tag").value = " , ";
+    app.submit(app.$("#recipe-article .tag-form"));
+    await app.settle();
+    assert.equal(app.callsTo("setTag").length, 0);
+  });
+
+  test("if saving fails, the chip goes back and the reason shows", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r2");
+    app.backend.db.recipes = app.backend.db.recipes.filter((r) => r.recipe_id !== "r2");
+    openPicker();
+    chip("fancy").click();
+    await app.settle();
+    assert.equal(chip("fancy").getAttribute("aria-pressed"), "false");
+    assert.match(app.message(), /Recipe not found/);
+    assert.deepEqual([...app.state.tags], []);
+  });
+
+  test("tagging doesn't redraw the recipe, so a note being written stays open", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    app.$('[data-line-section="steps"][data-line-index="1"] .line-text').click();
+    app.$("#line-note-text").value = "half-written";
+    openPicker();
+    chip("fancy").click();
+    await app.settle();
+    assert.equal(app.$("#line-note-text").value, "half-written");
+  });
+
+  test("Escape closes the picker, and leaving the recipe closes it too", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r1");
+    openPicker();
+    app.document.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: "Escape" }));
+    assert.ok(!box().classList.contains("is-editing"));
+    openPicker();
+    await app.go("#/recipe/r2");
+    assert.ok(!box().classList.contains("is-editing"));
+  });
+
+  test("tag names can't inject HTML", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "<img src=x onerror=alert(1)>")) });
+    await app.go("#/recipe/r1");
+    openPicker();
+    await app.go("#/tags");
+    assert.equal(app.$$("#recipe-article img:not(.recipe-photo), #tag-filter img, #tags-list h2 img").length, 0);
+    assert.match(app.$("#tags-list h2").textContent, /<img/);
+  });
+
+  test("Tags in the menu opens every tag, each with its recipes and how many", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r3", "fancy"), tg("r2", "weeknight"), tg("r2", "fancy", "Alex"), tg("gone", "fancy")) });
+    app.$("#btn-menu").click();
+    await app.go(app.$('#site-menu a[href="#/tags"]').getAttribute("href"));
+    assert.equal(app.visibleView(), "tags-view");
+    assert.deepEqual(app.$$("#tag-filter .tag").map((c) => c.textContent), ["fancy 3", "weeknight 1"], "deleted recipes aren't counted");
+    assert.ok(app.$$("#tag-filter .tag").every((c) => c.getAttribute("aria-pressed") === "false"));
+    assert.deepEqual(app.$$("#tags-list h2").map((h) => h.textContent), ["fancy", "weeknight"]);
+    assert.deepEqual(listedTitles(), ["Apple Pie", "Brownies", "Lasagna", "Apple Pie"]);
+    assert.match(app.$("#tags-summary").textContent, /Tap a tag/);
+  });
+
+  test("with no tags yet, the Tags page says how to add one", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/tags");
+    assert.equal(app.$$("#tag-filter .tag").length, 0);
+    assert.match(app.$("#tags-summary").textContent, /No tags yet. Open a recipe and tap Add tags/);
+  });
+
+  test("picking tags shows the recipes with all of them, grouped by category; Back undoes it", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r3", "fancy"), tg("r3", "low-effort"), tg("r2", "low-effort")) });
+    await app.go("#/tags");
+    filterChip("fancy").click();
+    assert.equal(app.window.location.hash, "#/tags/fancy");
+    assert.equal(app.document.activeElement, filterChip("fancy"));
+    assert.equal(filterChip("fancy").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(app.$$("#tags-list .category-heading").map((h) => h.textContent), ["dessert", "Dinner"]);
+    assert.deepEqual(listedTitles(), ["Brownies", "Lasagna"]);
+    assert.equal(app.$("#tags-summary").textContent, "2 recipes tagged “fancy”.");
+
+    filterChip("low-effort").click();
+    assert.equal(app.window.location.hash, "#/tags/fancy,low-effort");
+    assert.deepEqual(listedTitles(), ["Brownies"]);
+    assert.equal(app.$("#tags-summary").textContent, "1 recipe tagged “fancy” and “low-effort”.");
+
+    filterChip("fancy").click();
+    assert.deepEqual(listedTitles(), ["Apple Pie", "Brownies"]);
+
+    app.window.history.back();
+    await app.settle();
+    assert.equal(app.window.location.hash, "#/tags/fancy,low-effort");
+    assert.deepEqual(listedTitles(), ["Brownies"]);
+  });
+
+  test("a tag on the recipe page opens the Tags page with it picked", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "make-ahead"), tg("r2", "make-ahead")) });
+    await app.go("#/recipe/r1");
+    await app.go(app.$("#recipe-article a.tag").getAttribute("href"));
+    assert.equal(app.visibleView(), "tags-view");
+    assert.equal(filterChip("make-ahead").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(listedTitles(), ["Apple Pie", "Lasagna"]);
+  });
+
+  test("a link to a tag you don't have says so", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy")) });
+    await app.go("#/tags/Date%20Night");
+    assert.equal(filterChip("date-night").getAttribute("aria-pressed"), "true");
+    assert.equal(app.$("#tags-summary").textContent, "No recipes are tagged “date-night”.");
+  });
+
+  test("searching the recipe list finds tags too", async () => {
+    app = await loadApp({ seed: withTags(tg("r4", "make-ahead"), tg("r2", "make-ahead", "Alex")) });
+    app.type(app.$("#search"), "make-a");
+    assert.deepEqual(app.$$("#recipe-list a").map((a) => a.textContent), ["Apple Pie", "Mystery Stew"]);
+  });
+
+  test("deleting a recipe drops its tags from the Tags page", async () => {
+    app = await loadApp({ seed: withTags(tg("r1", "fancy"), tg("r3", "fancy")) });
+    await app.go("#/edit/r1");
+    app.$("#btn-delete-recipe").click();
+    app.$("#btn-confirm-delete").click();
+    await app.settle();
+    await app.go("#/tags");
+    assert.deepEqual(app.$$("#tag-filter .tag").map((c) => c.textContent), ["fancy 1"]);
+  });
+
+  test("a tag you add shows for everyone else", async () => {
+    app = await loadApp({ seed: seed() });
+    await app.go("#/recipe/r2");
+    openPicker();
+    chip("fancy").click();
+    await app.settle();
+    app.$("#btn-menu").click();
+    app.$("#btn-logout").click();
+    assert.deepEqual([...app.state.tags], []);
+    app.$("#login-name").value = "Alex";
+    app.$("#login-key").value = ACCESS_KEY;
+    app.submit(app.$("#login-form"));
+    await app.settle();
+    await app.go("#/tags");
+    assert.deepEqual(app.$$("#tag-filter .tag").map((c) => c.dataset.tag), ["fancy"]);
+    assert.deepEqual(listedTitles(), ["Apple Pie"]);
   });
 });
 

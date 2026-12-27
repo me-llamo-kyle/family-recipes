@@ -22,6 +22,9 @@ const NOTE_COLUMNS = ["note_id", "recipe_id", "timestamp", "author_name", "note_
 const NOTE_SECTIONS = ["", "ingredients", "steps"];
 // One row per person per favorite recipe (docs/decisions/0010).
 const FAVORITE_COLUMNS = ["recipe_id", "person_name", "timestamp"];
+// One row per tag per recipe, shared by everyone, with who added it (docs/decisions/0013).
+const TAG_COLUMNS = ["recipe_id", "tag", "added_by", "timestamp"];
+const MAX_TAG_LENGTH = 40;
 // One row per person: the handwriting and pen color their notes are written in (docs/decisions/0011).
 const PEOPLE_COLUMNS = ["person_name", "handwriting", "pen", "timestamp"];
 // Recipes deleted from the site, kept so a mistake can be undone (docs/decisions/0012). Who deleted
@@ -37,11 +40,11 @@ const EDITABLE_RECIPE_FIELDS = [
 ];
 
 // Run this from the Apps Script editor (choose setupSheets, then Run) to create the Recipes,
-// Notes, Favorites and People tabs with their header rows. Run it again after an update adds columns or
-// tabs: it fills in any blank header cells and leaves everything else alone.
+// Notes, Favorites, People and Tags tabs with their header rows. Run it again after an update adds
+// columns or tabs: it fills in any blank header cells and leaves everything else alone.
 function setupSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS], ["Favorites", FAVORITE_COLUMNS], ["People", PEOPLE_COLUMNS]].forEach(function (pair) {
+  [["Recipes", RECIPE_COLUMNS], ["Notes", NOTE_COLUMNS], ["Favorites", FAVORITE_COLUMNS], ["People", PEOPLE_COLUMNS], ["Tags", TAG_COLUMNS]].forEach(function (pair) {
     const sheet = ss.getSheetByName(pair[0]) || ss.insertSheet(pair[0]);
     const header = sheet.getLastRow() ? sheet.getDataRange().getValues()[0] : [];
     pair[1].forEach(function (name, i) {
@@ -226,6 +229,42 @@ function readFavorites(ss, personName) {
   return favorites;
 }
 
+// Tags are stored lowercase, with spaces as hyphens ("Date night" -> "date-night"), so the same
+// tag typed two ways is one tag. app.js does the same.
+function normalizeTag(text) {
+  return String(text === undefined || text === null ? "" : text)
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, MAX_TAG_LENGTH)
+    .replace(/^-+|-+$/g, "");
+}
+
+// Every recipe's tags.
+function readTags(ss) {
+  const sheet = ss.getSheetByName("Tags");
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  const tags = [];
+  for (let i = 1; i < rows.length; i++) {
+    const tag = rowToObject(rows[i], TAG_COLUMNS);
+    if (tag.recipe_id && normalizeTag(tag.tag)) tags.push(tag);
+  }
+  return tags;
+}
+
+// The 1-based sheet rows where this recipe has this tag (normally one at most).
+function findTagRows(sheet, recipeId, tag) {
+  const rows = sheet.getDataRange().getValues();
+  const found = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(recipeId) && normalizeTag(rows[i][1]) === tag) found.push(i + 1);
+  }
+  return found;
+}
+
 // The 1-based sheet rows where this person marked this recipe as a favorite (normally one at most).
 function findFavoriteRows(sheet, recipeId, personName) {
   const rows = sheet.getDataRange().getValues();
@@ -286,6 +325,7 @@ function doPost(e) {
         recipes: readRecipes(ss),
         notes: readNotes(ss),
         favorites: readFavorites(ss, payload.author_name),
+        tags: readTags(ss),
         people: readPeople(ss)
       });
     }
@@ -463,6 +503,41 @@ function doPost(e) {
           });
         }
         return jsonResponse({ ok: true, recipe_id: recipe_id, favorite: favorite });
+      }
+
+      // Puts a tag on a recipe, or takes it off, for everyone. Anyone can take off any tag, as anyone
+      // can edit any recipe. Like setFavorite, it says which way rather than toggling, so repeating
+      // it changes nothing (docs/decisions/0013).
+      if (action === "setTag") {
+        const added_by = String(payload.author_name || "").trim();
+        const recipe_id = String(payload.recipe_id || "");
+        const tag = normalizeTag(payload.tag);
+        const tagged = payload.tagged === true;
+        if (!added_by) {
+          return jsonResponse({ ok: false, error: "Missing your name. Try signing out and back in." });
+        }
+        if (!recipe_id) {
+          return jsonResponse({ ok: false, error: "Missing which recipe." });
+        }
+        if (!tag) {
+          return jsonResponse({ ok: false, error: "A tag needs a name." });
+        }
+
+        const sheet = sheetWithHeader(ss, "Tags", TAG_COLUMNS);
+        const rows = findTagRows(sheet, recipe_id, tag);
+        if (tagged && !rows.length) {
+          if (!findRowById(ss.getSheetByName("Recipes"), recipe_id)) {
+            return jsonResponse({ ok: false, error: "Recipe not found. It may have been deleted." });
+          }
+          appendTextRow(sheet, [recipe_id, tag, added_by, new Date().toISOString()]);
+        }
+        if (!tagged) {
+          // Bottom row first, so the row numbers above stay put.
+          rows.reverse().forEach(function (rowNumber) {
+            sheet.deleteRow(rowNumber);
+          });
+        }
+        return jsonResponse({ ok: true, recipe_id: recipe_id, tag: tag, tagged: tagged });
       }
 
       // Saves the handwriting and pen color someone's notes are written in. Both are sent every

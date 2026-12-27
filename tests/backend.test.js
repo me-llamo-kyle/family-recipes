@@ -9,6 +9,7 @@ const RECIPE_HEADER = ["recipe_id", "title", "category", "servings", "time", "in
 const NOTE_HEADER = ["note_id", "recipe_id", "timestamp", "author_name", "note_text", "section", "line_index", "line_text"];
 const FAVORITE_HEADER = ["recipe_id", "person_name", "timestamp"];
 const PEOPLE_HEADER = ["person_name", "handwriting", "pen", "timestamp"];
+const TAG_HEADER = ["recipe_id", "tag", "added_by", "timestamp"];
 
 // The second recipe row is short (no description/links), like a row typed in by hand.
 function sheets() {
@@ -81,6 +82,26 @@ describe("fetchData", () => {
   test("works before the Favorites tab exists", () => {
     const res = backend().post({ action: "fetchData", key: KEY, author_name: "Kyle" });
     assert.deepEqual(res.favorites, []);
+  });
+
+  test("returns everyone's tags, skipping blank rows", () => {
+    const s = sheets();
+    s.Tags = [
+      TAG_HEADER,
+      ["r1", "low-effort", "kyle", "2026-11-05T12:00:00.000Z"],
+      ["r1", "fancy", "Alex", "2026-11-06T12:00:00.000Z"],
+      ["r2", " ", "Kyle", ""],
+      ["", "", "", ""]
+    ];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.deepEqual(b.post({ action: "fetchData", key: KEY }).tags, [
+      { recipe_id: "r1", tag: "low-effort", added_by: "kyle", timestamp: "2026-11-05T12:00:00.000Z" },
+      { recipe_id: "r1", tag: "fancy", added_by: "Alex", timestamp: "2026-11-06T12:00:00.000Z" }
+    ]);
+  });
+
+  test("works before the Tags tab exists", () => {
+    assert.deepEqual(backend().post({ action: "fetchData", key: KEY, author_name: "Kyle" }).tags, []);
   });
 
   test("returns everyone's handwriting and pen, skipping rows without a name", () => {
@@ -378,6 +399,64 @@ describe("setFavorite", () => {
   });
 });
 
+describe("setTag", () => {
+  const tag = (b, fields) => b.post({ action: "setTag", key: KEY, author_name: "Kyle", recipe_id: "r1", tag: "low-effort", ...fields });
+
+  test("tagging a recipe adds a plain-text row, creating the Tags tab if needed", () => {
+    const b = backend();
+    assert.deepEqual(tag(b, { tagged: true, author_name: " Kyle " }), { ok: true, recipe_id: "r1", tag: "low-effort", tagged: true });
+    const rows = b.sheets.Tags.rows;
+    assert.deepEqual(rows[0], TAG_HEADER);
+    assert.deepEqual(rows[1].slice(0, 3), ["r1", "low-effort", "Kyle"]);
+    assert.match(rows[1][3], /^\d{4}-\d\d-\d\dT/);
+    assert.ok(b.sheets.Tags.textRows.has(2));
+    assert.equal(b.sheets.Tags.frozenRows, 1);
+  });
+
+  test("tags are stored lowercase, with spaces as hyphens", () => {
+    const b = backend();
+    assert.equal(tag(b, { tagged: true, tag: "  #Date   Night_ " }).tag, "date-night");
+    assert.equal(tag(b, { tagged: true, tag: "x".repeat(60) }).tag, "x".repeat(40));
+    assert.deepEqual(b.sheets.Tags.rows.slice(1).map((r) => r[1]), ["date-night", "x".repeat(40)]);
+  });
+
+  test("a tag already on the recipe (from anyone, however written) isn't added twice", () => {
+    const b = backend();
+    tag(b, { tagged: true });
+    tag(b, { tagged: true, author_name: "Alex", tag: "Low Effort" });
+    assert.equal(b.sheets.Tags.rows.length, 2);
+    assert.equal(b.sheets.Tags.rows[1][2], "Kyle", "who added it first stays");
+  });
+
+  test("anyone can take a tag off: its rows go (however written), other tags and recipes stay", () => {
+    const s = sheets();
+    s.Tags = [
+      TAG_HEADER,
+      ["r1", "low-effort", "Alex", "x"], ["r1", "Low Effort", "Mom", "x"], ["r2", "low-effort", "Kyle", "x"], ["r1", "fancy", "Kyle", "x"]
+    ];
+    const b = loadBackend({ sheets: s, properties: { ACCESS_KEY: KEY } });
+    assert.deepEqual(tag(b, { tagged: false }), { ok: true, recipe_id: "r1", tag: "low-effort", tagged: false });
+    assert.deepEqual(b.sheets.Tags.rows.slice(1).map((r) => r.slice(0, 2)), [["r2", "low-effort"], ["r1", "fancy"]]);
+    assert.equal(tag(b, { tagged: false }).ok, true, "untagging again is fine");
+  });
+
+  test("anything but tagged: true untags", () => {
+    const b = backend();
+    tag(b, { tagged: true });
+    tag(b, { tagged: "yes" });
+    assert.equal(b.sheets.Tags.rows.length, 1);
+  });
+
+  test("needs a name, a tag and an existing recipe", () => {
+    assert.match(tag(backend(), { tagged: true, author_name: " " }).error, /name/);
+    assert.match(tag(backend(), { tagged: true, recipe_id: "" }).error, /which recipe/);
+    assert.match(tag(backend(), { tagged: true, tag: " # " }).error, /tag needs a name/);
+    const b = backend();
+    assert.match(tag(b, { tagged: true, recipe_id: "nope" }).error, /Recipe not found/);
+    assert.equal(b.sheets.Tags.rows.length, 1);
+  });
+});
+
 describe("setPen", () => {
   const setPen = (b, fields) => b.post({ action: "setPen", key: KEY, author_name: "Kyle", handwriting: "apple", pen: "green", ...fields });
 
@@ -459,6 +538,7 @@ describe("setupSheets", () => {
     assert.deepEqual(b.sheets.Favorites.rows, [FAVORITE_HEADER]);
     assert.deepEqual(b.sheets.People.rows, [PEOPLE_HEADER]);
     assert.equal(b.sheets.People.frozenRows, 1);
+    assert.deepEqual(b.sheets.Tags.rows, [TAG_HEADER]);
   });
 
   test("running it again adds headers for new columns without touching anything else", () => {

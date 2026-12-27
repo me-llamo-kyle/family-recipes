@@ -26,18 +26,22 @@ function sameName(a, b) {
 const HANDWRITINGS = ["caveat", "kalam", "patrick", "apple", "nanum"];
 const PENS = ["blue", "black", "sepia", "red", "green", "purple"];
 const comparableLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+// Like normalizeTag in Code.gs.
+const normalizeTag = (text) => String(text ?? "").trim().toLowerCase().replace(/^#+/, "").replace(/[\s_]+/g, "-")
+  .replace(/-+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
 
 function createFakeBackend(seed = {}, imports = {}) {
-  const db = { recipes: [], notes: [], favorites: [], people: [], deletedRecipes: [], ...structuredClone(seed) };
+  const db = { recipes: [], notes: [], favorites: [], tags: [], people: [], deletedRecipes: [], ...structuredClone(seed) };
   let nextId = 1;
   const id = (prefix) => `${prefix}-new${nextId++}`;
 
   const handlers = {
-    // Like Code.gs: everyone's recipes, notes and handwriting, but only your own favorites.
+    // Like Code.gs: everyone's recipes, notes, tags and handwriting, but only your own favorites.
     fetchData: (b) => structuredClone({
       recipes: db.recipes,
       notes: db.notes,
       favorites: db.favorites.filter((f) => sameName(f.person_name, b.author_name ?? "")),
+      tags: db.tags,
       people: db.people
     }),
 
@@ -105,6 +109,20 @@ function createFakeBackend(seed = {}, imports = {}) {
       }
       if (b.favorite !== true) db.favorites = db.favorites.filter((f) => !mine(f));
       return { recipe_id: b.recipe_id, favorite: b.favorite === true };
+    },
+
+    setTag: (b) => {
+      if (!String(b.author_name ?? "").trim()) return { ok: false, error: "Missing your name. Try signing out and back in." };
+      const tag = normalizeTag(b.tag);
+      if (!tag) return { ok: false, error: "A tag needs a name." };
+      // Like Code.gs: shared, so anyone's tag counts and anyone can take it off.
+      const same = (t) => t.recipe_id === b.recipe_id && normalizeTag(t.tag) === tag;
+      if (b.tagged === true && !db.tags.some(same)) {
+        if (!db.recipes.some((r) => r.recipe_id === b.recipe_id)) return { ok: false, error: "Recipe not found. It may have been deleted." };
+        db.tags.push({ recipe_id: b.recipe_id, tag, added_by: b.author_name.trim(), timestamp: new Date().toISOString() });
+      }
+      if (b.tagged !== true) db.tags = db.tags.filter((t) => !same(t));
+      return { recipe_id: b.recipe_id, tag, tagged: b.tagged === true };
     },
 
     // Like Code.gs: updates the person's row (any capitalization), or adds one.
@@ -182,7 +200,7 @@ function installFakeDialog(window) {
 /**
  * Boots the app in jsdom.
  * @param {object} opts
- * @param {object} [opts.seed] initial backend data ({ recipes, notes, favorites, people })
+ * @param {object} [opts.seed] initial backend data ({ recipes, notes, favorites, tags, people })
  * @param {object} [opts.imports] canned importRecipe results by URL
  * @param {boolean} [opts.loggedIn=true] pre-store a user name + access key so the app skips the login screen
  * @param {string} [opts.userName="Kyle"]
@@ -269,7 +287,7 @@ async function loadApp({ seed, imports, loggedIn = true, userName = "Kyle", late
     },
 
     visibleView() {
-      return ["login-view", "list-view", "favorites-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
+      return ["login-view", "list-view", "favorites-view", "tags-view", "recipe-view", "form-view"].find((v) => !app.$(`#${v}`).classList.contains("hidden"));
     },
 
     message: () => (app.$("#global-msg").classList.contains("hidden") ? "" : app.$("#global-msg").textContent),

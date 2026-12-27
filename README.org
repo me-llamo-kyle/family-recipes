@@ -17,7 +17,7 @@ needs a GitHub account.
 2. Open *Extensions → Apps Script*. Delete the starter code, paste in all of [[file:Code.gs][~Code.gs~]],
    and save.
 3. In the function picker at the top, choose *setupSheets* and press *Run*. Approve the
-   permission prompt. This creates the ~Recipes~, ~Notes~, ~Favorites~ and ~People~ tabs with their header rows.
+   permission prompt. This creates the ~Recipes~, ~Notes~, ~Favorites~, ~People~ and ~Tags~ tabs with their header rows.
 4. Open *Project Settings → Script Properties* and add ~ACCESS_KEY~ with the family password as
    the value.
 5. Choose *Deploy → New deployment*, pick type *Web app*, and set /Execute as/: *Me* and
@@ -112,6 +112,7 @@ Values are stored as plain text.
 | Notes   | ~note_id~, ~recipe_id~, ~timestamp~, ~author_name~, ~note_text~, ~section~, ~line_index~, ~line_text~ |
 | Favorites | ~recipe_id~, ~person_name~, ~timestamp~ |
 | People | ~person_name~, ~handwriting~, ~pen~, ~timestamp~ |
+| Tags | ~recipe_id~, ~tag~, ~added_by~, ~timestamp~ |
 | Deleted recipes | ~deleted_at~, ~deleted_by~, then the Recipes columns |
 
 ~ingredients~ and ~steps~ hold one item per line. A line ending in a colon (~For the sauce:~) is a
@@ -131,10 +132,14 @@ The People tab has one row per person: the handwriting (~caveat~, ~kalam~, ~patr
 Anyone without a row, or with something else in those cells, gets ~caveat~ and ~blue~. See
 [[file:docs/decisions/0011-your-own-handwriting-and-pen.org][decision 0011]].
 
+The Tags tab has one row per tag per recipe, shared by everyone, with who added it. Tags are
+stored lowercase with hyphens for spaces (~date-night~); taking a tag off deletes the row. See
+[[file:docs/decisions/0013-shared-tags-on-recipes.org][decision 0013]].
+
 The Deleted recipes tab holds recipes deleted from the site (the edit page's *Delete recipe*),
-with who deleted each one and when. Their notes and favorites stay in their tabs. To bring one
-back, copy its cells from ~recipe_id~ onward into a row of Recipes; its notes and favorites come
-back with it. The tab appears the first time something is deleted. See
+with who deleted each one and when. Their notes, favorites and tags stay in their tabs. To bring one
+back, copy its cells from ~recipe_id~ onward into a row of Recipes; its notes, favorites and tags
+come back with it. The tab appears the first time something is deleted. See
 [[file:docs/decisions/0012-deleting-recipes-from-the-site.org][decision 0012]].
 
 You can fix anything directly in the Sheet. Deleting a recipe's row there erases it for good (its
