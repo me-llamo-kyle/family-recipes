@@ -35,7 +35,7 @@ const PENS = [
 const PEN_CLASSES = [...HANDWRITINGS.map((h) => `hand-${h.id}`), ...PENS.map((p) => `pen-${p.id}`)];
 
 // Tags the picker offers before anyone has made up their own (decision 0013).
-const SUGGESTED_TAGS = ["low-effort", "fancy", "weeknight", "make-ahead"];
+const SUGGESTED_TAGS = ["low-effort", "fancy", "weeknight", "make-ahead", "vegan"];
 const MAX_TAG_LENGTH = 40;
 
 // App State
